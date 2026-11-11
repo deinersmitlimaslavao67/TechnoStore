@@ -10,7 +10,7 @@ function configEnv(string $name, string $default = ''): string
     return $value === false ? $default : $value;
 }
 
-define('DB_HOST', configEnv('DB_HOST', '127.0.0.1'));
+define('DB_HOST', configEnv('DB_HOST', '127.0.0.1:8080'));
 define('DB_PORT', (int)configEnv('DB_PORT', '3306'));
 define('DB_NAME', configEnv('DB_NAME', 'catalogo_ecommerce'));
 define('DB_USER', configEnv('DB_USER', 'root'));
