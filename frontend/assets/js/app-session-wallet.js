@@ -1,8 +1,24 @@
     /* ---------- Dinero digital (saldo simulado, NO es dinero real) ---------- */
     const PAY_DIGITAL = 'Dinero digital'; // debe coincidir con METODO_DIGITAL del backend
     const RECARGA_MAX = 10000000; // mismo tope por recarga que el backend
+    const SALDO_MAX = 15000000; // tope de saldo acumulado para estabilidad UI (H-05)
+    const WALLET_PAGE_SIZE = 5;
     let saldo = null; // null = aún no se ha consultado
+    let recargando = false;
+    let walletMovs = [];
+    let walletMovsPage = 1;
     const fechaCorta = f => f ? String(f).slice(0, 16).replace('T', ' ') : '';
+
+    function setWalletBusy(on) {
+      recargando = on;
+      const wBtn = $('#wBtn');
+      if (wBtn) wBtn.disabled = on;
+      $$('#wQuick [data-m]').forEach(b => {
+        b.disabled = on;
+        if (on) b.setAttribute('title', 'Procesando recarga…');
+        else b.removeAttribute('title');
+      });
+    }
 
     function paintSaldo() {
       $('#navWallet').hidden = !user;
@@ -31,44 +47,88 @@
       paintSaldo();
       return saldo;
     }
-    async function recargar(monto) {
+    async function recargar(monto, fromForm = false) {
+      if (recargando) return false;
       monto = Math.round(+monto);
       if (!(monto > 0)) {
+        if (fromForm) showFieldError($('#wMonto'), 'Escribe un monto mayor a $0.');
         toast('Escribe un monto válido', true);
         return false;
       }
       if (monto > RECARGA_MAX) {
-        toast('La recarga máxima por operación es ' + money(RECARGA_MAX), true);
+        const msg = 'La recarga máxima por operación es ' + money(RECARGA_MAX);
+        if (fromForm) showFieldError($('#wMonto'), msg);
+        toast(msg, true);
         return false;
       }
-      const r = await api('recargar_saldo', {
-        monto
-      }, true);
-      if (!r.success) {
-        toast(r.error || 'No se pudo recargar', true);
+      if (saldo !== null && saldo + monto > SALDO_MAX) {
+        const disp = Math.max(0, SALDO_MAX - saldo);
+        const msg = disp > 0
+          ? `El saldo máximo permitido es ${money(SALDO_MAX)}. Puedes recargar hasta ${money(disp)}.`
+          : `Ya alcanzaste el saldo máximo permitido (${money(SALDO_MAX)}).`;
+        if (fromForm) showFieldError($('#wMonto'), msg);
+        toast(msg, true);
         return false;
       }
-      saldo = +r.saldo;
-      paintSaldo();
-      toast(`Recarga de ${money(monto)} realizada`);
-      if ($('#v-profile').classList.contains('on')) loadMovs();
-      return true;
+      clearFieldError($('#wMonto'));
+      setWalletBusy(true);
+      try {
+        const r = await api('recargar_saldo', {
+          monto
+        }, true);
+        if (!r.success) {
+          toast(r.error || 'No se pudo recargar', true);
+          return false;
+        }
+        saldo = +r.saldo;
+        paintSaldo();
+        toast(`Recarga de ${money(monto)} realizada`);
+        if ($('#v-profile').classList.contains('on')) loadMovs();
+        return true;
+      } finally {
+        setWalletBusy(false);
+      }
     }
     const MOV = {
       RECARGA: ['Recarga', 'ok', 'in'],
       REEMBOLSO: ['Reembolso', 'ok', 'in'],
       PAGO: ['Pago de pedido', 'y', 'out']
     };
-    async function loadMovs() {
-      const r = await api('movimientos_saldo');
-      const rows = r.success ? r.data : [];
-      $('#wMovs').innerHTML = rows.length ? rows.map(m => {
+    function renderMovsPage() {
+      const total = walletMovs.length;
+      const totalPages = Math.max(1, Math.ceil(total / WALLET_PAGE_SIZE));
+      if (walletMovsPage > totalPages) walletMovsPage = totalPages;
+      if (walletMovsPage < 1) walletMovsPage = 1;
+      const start = (walletMovsPage - 1) * WALLET_PAGE_SIZE;
+      const pageRows = walletMovs.slice(start, start + WALLET_PAGE_SIZE);
+      $('#wMovs').innerHTML = pageRows.length ? pageRows.map(m => {
         const [nom, pill, dir] = MOV[m.tipo] || [m.tipo, '', 'in'];
         return `<tr><td>${esc(fechaCorta(m.fecha))}</td>
       <td><span class="pill ${pill}">${esc(nom)}</span>${m.id_pedido ? ` <span class="sub">pedido #${+m.id_pedido}</span>` : ''}</td>
       <td class="mv ${dir}">${dir === 'in' ? '+' : '−'}${money(m.monto)}</td><td>${money(m.saldo_posterior)}</td>
       <td>${m.comprobante ? `<button class="btn ghost sm" onclick="verComprobante(${+m.id_pedido})">${esc(m.comprobante)}</button>` : '—'}</td></tr>`;
       }).join('') : '<tr><td colspan="5" style="text-align:center;color:var(--mut);padding:2rem">Aún no tienes movimientos.</td></tr>';
+      const pager = $('#wMovsPager');
+      if (!pager) return;
+      if (total <= WALLET_PAGE_SIZE) {
+        pager.hidden = true;
+        pager.innerHTML = '';
+        return;
+      }
+      pager.hidden = false;
+      pager.innerHTML = `<span class="wpager-info">Mostrando ${start + 1}–${Math.min(start + WALLET_PAGE_SIZE, total)} de ${total} movimientos (Página ${walletMovsPage} de ${totalPages})</span>
+        <div class="wpager-btns">
+          <button type="button" class="btn ghost sm" id="wPrev" ${walletMovsPage <= 1 ? 'disabled title="Estás en la primera página"' : ''}>Anterior</button>
+          <button type="button" class="btn ghost sm" id="wNext" ${walletMovsPage >= totalPages ? 'disabled title="Estás en la última página"' : ''}>Siguiente</button>
+        </div>`;
+      $('#wPrev').onclick = () => { walletMovsPage--; renderMovsPage(); };
+      $('#wNext').onclick = () => { walletMovsPage++; renderMovsPage(); };
+    }
+    async function loadMovs() {
+      const r = await api('movimientos_saldo');
+      walletMovs = r.success ? r.data : [];
+      walletMovsPage = 1;
+      renderMovsPage();
     }
     async function verComprobante(idPedido) {
       const r = await api('obtener_comprobante', {
@@ -87,14 +147,11 @@
     $('#navWallet').onclick = () => show('profile');
     $('#wQuick').onclick = e => {
       const b = e.target.closest('[data-m]');
-      if (b) recargar(b.dataset.m);
+      if (b && !b.disabled) recargar(b.dataset.m, false);
     };
     $('#fRecarga').onsubmit = async e => {
       e.preventDefault();
-      const btn = $('#wBtn');
-      btn.disabled = true;
-      if (await recargar($('#wMonto').value)) $('#fRecarga').reset();
-      btn.disabled = false;
+      if (await recargar($('#wMonto').value, true)) $('#fRecarga').reset();
     };
 
     /* ---------- Navegación ---------- */
@@ -196,34 +253,51 @@
       return true;
     }
 
+    const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
     $('#fAuth').onsubmit = e => {
       e.preventDefault();
-      busy($('#fAuth button:not([data-close])'), doLogin($('#lEmail').value.trim(), $('#lPass').value));
+      const emailEl = $('#lEmail'), passEl = $('#lPass');
+      const ok = validateFieldList([
+        [emailEl, EMAIL_RE.test(emailEl.value.trim()), 'Ingresa un correo electrónico válido.'],
+        [passEl, passEl.value.length > 0, 'Ingresa tu contraseña.']
+      ]);
+      if (!ok) return;
+      busy($('#fAuth button:not([data-close])'), doLogin(emailEl.value.trim(), passEl.value));
     };
 
     $('#fForgot').onsubmit = async e => {
       e.preventDefault();
+      const emailEl = $('#forgotEmail');
+      if (!validateFieldList([[emailEl, EMAIL_RE.test(emailEl.value.trim()), 'Ingresa un correo electrónico válido.']])) return;
       const btn = $('#fForgot button[type="submit"]');
       const r = await busy(btn, api('forgot_password', {
-        correo: $('#forgotEmail').value.trim()
+        correo: emailEl.value.trim()
       }, true));
       if (!r.success) return toast(r.error || 'No se pudo solicitar el enlace', true);
       $('#fForgot').reset();
+      clearFormErrors($('#fForgot'));
       toast(r.message || 'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.');
       authTab('login');
     };
 
     $('#fReset').onsubmit = async e => {
       e.preventDefault();
-      if ($('#resetPass').value !== $('#resetPassConfirm').value) return toast('Las contraseñas no coinciden', true);
+      const p1 = $('#resetPass'), p2 = $('#resetPassConfirm');
+      const ok = validateFieldList([
+        [p1, p1.value.length >= 6, 'La nueva contraseña debe tener al menos 6 caracteres.'],
+        [p2, p2.value === p1.value && p2.value.length > 0, 'Las contraseñas no coinciden.']
+      ]);
+      if (!ok) return;
       const btn = $('#fReset button[type="submit"]');
       const r = await busy(btn, api('reset_password', {
         token: resetToken,
-        password: $('#resetPass').value,
-        password_confirmacion: $('#resetPassConfirm').value
+        password: p1.value,
+        password_confirmacion: p2.value
       }, true));
       if (!r.success) return toast(r.error || 'No se pudo cambiar la contraseña', true);
       $('#fReset').reset();
+      clearFormErrors($('#fReset'));
       history.replaceState(null, '', location.pathname + location.hash);
       authTab('login');
       toast(r.message || 'Tu contraseña fue actualizada. Ya puedes iniciar sesión.');
@@ -231,21 +305,31 @@
 
     $('#fReg').onsubmit = async e => {
       e.preventDefault();
-      if ($('#rPass').value !== $('#rPass2').value) return toast('Las contraseñas no coinciden', true);
+      const nom = $('#rNom'), ape = $('#rApe'), emailEl = $('#rEmail'), p1 = $('#rPass'), p2 = $('#rPass2'), tel = $('#rTel');
+      const telVal = tel.value.trim();
+      const ok = validateFieldList([
+        [nom, nom.value.trim().length > 0, 'Ingresa tu nombre.'],
+        [ape, ape.value.trim().length > 0, 'Ingresa tu apellido.'],
+        [emailEl, EMAIL_RE.test(emailEl.value.trim()), 'Ingresa un correo electrónico válido.'],
+        [p1, p1.value.length >= 6, 'La contraseña debe tener al menos 6 caracteres.'],
+        [p2, p2.value === p1.value && p2.value.length > 0, 'Las contraseñas no coinciden.'],
+        [tel, !telVal || /^[+\d\s()-]{7,20}$/.test(telVal), 'Ingresa un teléfono válido (7 a 20 dígitos).']
+      ]);
+      if (!ok) return;
       if (!$('#rTerms').checked) {
         toast('Debes leer y aceptar los términos y condiciones', true);
         return openTerms(true);
       }
 
-      const correo = $('#rEmail').value.trim();
-      const password = $('#rPass').value;
+      const correo = emailEl.value.trim();
+      const password = p1.value;
       const btn = $('#fReg button:not([data-close])');
       const r = await busy(btn, Loader.track(api('registrar', {
-        nombre: $('#rNom').value.trim(),
-        apellido: $('#rApe').value.trim(),
+        nombre: nom.value.trim(),
+        apellido: ape.value.trim(),
         correo,
         password,
-        telefono: $('#rTel').value.trim(),
+        telefono: telVal,
         pais: $('#rPais').value.trim(),
         ciudad: $('#rCiudad').value.trim(),
         barrio: $('#rBarrio').value.trim(),
@@ -255,6 +339,7 @@
       if (!r.success) return toast(r.error || 'No se pudo crear la cuenta', true);
 
       $('#fReg').reset();
+      clearFormErrors($('#fReg'));
       toast('Cuenta creada');
       if (r.user) startSession(r.user);
       else await doLogin(correo, password);

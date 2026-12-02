@@ -1,0 +1,27 @@
+# Control de versiones y editores
+.git
+.gitignore
+.gitkeep
+*.swp
+.vscode
+.idea
+
+# Secretos locales
+.env
+.env.*
+
+# Backend, dependencias PHP y documentación pesada (ajenos al frontend)
+backend/
+vendor/
+node_modules/
+docs/
+composer.json
+composer.lock
+*.mp4
+*.pdf
+*.docx
+*.drawio
+*.md
+*.zip
+*.patch
+*.sql

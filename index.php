@@ -1,2 +1,2 @@
 <?php
-require __DIR__ . '/fronted/index.php';
+require __DIR__ . '/frontend/index.html';

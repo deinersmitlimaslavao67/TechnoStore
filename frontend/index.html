@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" href="logo/logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Sora:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="fronted/assets/css/styles.css?v=20261118-auth-tabs"><link rel="stylesheet" href="fronted/features/feedback/feedback.css"><link rel="stylesheet" href="fronted/features/project-resources/resources.css">
+  <link rel="stylesheet" href="frontend/assets/css/styles.css?v=20261202-uiux3"><link rel="stylesheet" href="frontend/features/feedback/feedback.css?v=20261202-uiux3"><link rel="stylesheet" href="frontend/features/project-resources/resources.css">
 </head>
 
 <body>
@@ -19,12 +19,12 @@
           <circle cx="11" cy="11" r="7" />
           <path d="m20 20-3.5-3.5" />
         </svg><input id="hSearch" type="search" placeholder="Buscar laptops, audífonos, marcas…" aria-label="Buscar productos"></form>
-      <nav>
+      <nav aria-label="Navegación principal">
         <button data-v="catalog" class="on">Catálogo</button>
         <button data-v="orders" id="navOrders" hidden>Mis pedidos</button>
         <button data-v="profile" id="navProfile" hidden>Mi perfil</button>
         <button data-v="admin" id="navAdmin" hidden>Administración</button>
-        <button type="button" id="navWallet" class="wallet" hidden aria-label="Ver mi saldo de dinero digital" title="Mi dinero digital"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button type="button" id="navWallet" class="wallet" hidden aria-label="Ver Mi Billetera (dinero digital simulado)" title="Mi Billetera: dinero digital simulado para pagar pedidos dentro de esta tienda"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M20 7H5a2 2 0 0 1 0-4h13v4" />
             <path d="M3 5v14a2 2 0 0 0 2 2h15V7" />
             <circle cx="16.5" cy="14" r="1.2" />
@@ -55,16 +55,16 @@
     </section>
     <section class="perks">
       <div class="perks-in">
-        <div><i>🚚</i>
+        <div><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13" rx="2"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></i>
           <p><b>Envíos nacionales</b><span>Llegamos a todo el país</span></p>
         </div>
-        <div><i>💳</i>
-          <p><b>Varios medios de pago</b><span>Tarjeta, PSE, Nequi o dinero digital</span></p>
+        <div><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></i>
+          <p><b>Varios medios de pago</b><span>Tarjeta de crédito, PSE, Nequi o Mi Billetera (simulados)</span></p>
         </div>
-        <div><i>📦</i>
+        <div><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></i>
           <p><b>Inventario en vivo</b><span>Solo lo que hay disponible</span></p>
         </div>
-        <div><i>🛒</i>
+        <div><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4a1 1 0 0 0 1 .8h8.7a1 1 0 0 0 1-.8L20 7H6"/></svg></i>
           <p><b>Compra fácil</b><span>Carrito y pedido en 2 pasos</span></p>
         </div>
       </div>
@@ -77,19 +77,21 @@
       <div class="sh">
         <h2>Catálogo de productos</h2><span id="count"></span>
       </div>
-      <div class="tools">
-        <input id="searchInput" type="search" placeholder="Buscar por nombre o marca (ej. Sony)">
-        <button class="btn" id="bSearch">Buscar</button>
-        <select id="sortSel" aria-label="Ordenar">
-          <option value="">Ordenar: relevancia</option>
-          <option value="asc">Precio: menor a mayor</option>
-          <option value="desc">Precio: mayor a menor</option>
-          <option value="name">Nombre A-Z</option>
-        </select>
-        <button class="btn ghost" id="bAll">Ver todo</button>
-        <button class="btn ghost" id="bFeat">Destacados</button>
+      <div class="catalog-bar">
+        <div class="tools">
+          <input id="searchInput" type="search" placeholder="Buscar por nombre o marca (ej. Sony)" aria-label="Buscar por nombre o marca">
+          <button class="btn" id="bSearch">Buscar</button>
+          <select id="sortSel" aria-label="Ordenar productos">
+            <option value="">Ordenar: relevancia</option>
+            <option value="asc">Precio: menor a mayor</option>
+            <option value="desc">Precio: mayor a menor</option>
+            <option value="name">Nombre A-Z</option>
+          </select>
+          <button class="btn ghost" id="bAll">Ver todo</button>
+          <button class="btn ghost" id="bFeat">Destacados</button>
+        </div>
+        <div class="chips" id="chips" role="group" aria-label="Filtrar por categoría"></div>
       </div>
-      <div class="chips" id="chips"></div>
       <div class="grid" id="productGrid"></div>
     </section>
 
@@ -118,24 +120,24 @@
       <h2>Mi perfil</h2>
       <section class="wallet-sec" id="walletSec" aria-labelledby="wTitle">
         <div class="wbal">
-          <span class="eyebrow">Dinero digital · simulado</span>
-          <h3 id="wTitle">Saldo disponible</h3>
+          <span class="eyebrow">Mi Billetera · Dinero digital simulado</span>
+          <h3 id="wTitle">Saldo disponible en Mi Billetera</h3>
           <div class="wbig" id="wBig" aria-live="polite">—</div>
-          <p class="sub">No es dinero real: solo sirve para pagar pedidos dentro de esta tienda.</p>
+          <p class="sub">No es dinero real: es saldo simulado que solo sirve para pagar pedidos dentro de esta tienda.</p>
         </div>
-        <form class="wrec" id="fRecarga">
-          <label for="wMonto">Recargar saldo</label>
+        <form class="wrec" id="fRecarga" novalidate>
+          <label for="wMonto">Recargar Mi Billetera</label>
           <div class="wq" id="wQuick">
             <button type="button" class="chip" data-m="50000">+ $50.000</button>
             <button type="button" class="chip" data-m="200000">+ $200.000</button>
             <button type="button" class="chip" data-m="1000000">+ $1.000.000</button>
           </div>
           <div class="wrow"><input id="wMonto" type="number" min="1" max="10000000" step="1" inputmode="numeric" placeholder="Otro monto (COP)" required><button class="btn ok" id="wBtn">Recargar</button></div>
-          <p class="sub" style="margin-top:.5rem">Máximo $10.000.000 por recarga.</p>
+          <p class="sub" style="margin-top:.5rem">Máximo $10.000.000 por recarga · Tope de saldo acumulado: $15.000.000.</p>
         </form>
       </section>
-      <h3 class="wsec-t">Movimientos de mi saldo</h3>
-      <div class="tw" style="margin-bottom:1.4rem">
+      <h3 class="wsec-t">Movimientos de Mi Billetera</h3>
+      <div class="tw" style="margin-bottom:1.1rem">
         <table>
           <thead>
             <tr>
@@ -149,8 +151,9 @@
           <tbody id="wMovs"></tbody>
         </table>
       </div>
+      <div class="wpager" id="wMovsPager" hidden></div>
       <div class="pgrid">
-        <form class="tw tform" id="fPerfil">
+        <form class="tw tform" id="fPerfil" novalidate>
           <h3>Mis datos</h3>
           <div class="fg"><label for="mpMail">Correo electrónico</label><input id="mpMail" disabled></div>
           <div class="row2">
@@ -168,7 +171,7 @@
           </div>
           <div class="mf"><button class="btn ok">Guardar datos</button></div>
         </form>
-        <form class="tw tform" id="fPass">
+        <form class="tw tform" id="fPass" novalidate>
           <h3>Cambiar contraseña</h3>
           <div class="fg"><label for="mpAct">Contraseña actual</label><input type="password" id="mpAct" autocomplete="current-password" required></div>
           <div class="fg"><label for="mpNew">Nueva contraseña (mín. 6)</label><input type="password" id="mpNew" minlength="6" autocomplete="new-password" required></div>
@@ -352,13 +355,13 @@
   <div class="modal" id="mAuth">
     <div class="mc auth-card">
       <div class="tabs" id="authTabs"><button type="button" class="on" data-a="login">Iniciar sesión</button><button type="button" data-a="reg">Crear cuenta</button></div>
-      <form id="fAuth">
+      <form id="fAuth" novalidate>
         <div class="fg"><label for="lEmail">Correo electrónico</label><input type="email" id="lEmail" autocomplete="email" required></div>
         <div class="fg"><label for="lPass">Contraseña</label><input type="password" id="lPass" autocomplete="current-password" required></div>
         <p class="auth-help"><button type="button" class="linkbtn" id="forgotLink">¿Olvidaste tu contraseña?</button></p>
-        <div class="mf"><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn">Ingresar</button></div>
+        <div class="mf"><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn">Iniciar sesión</button></div>
       </form>
-      <form id="fReg" hidden>
+      <form id="fReg" hidden novalidate>
         <div class="row2">
           <div class="fg"><label for="rNom">Nombre</label><input id="rNom" autocomplete="given-name" required></div>
           <div class="fg"><label for="rApe">Apellido</label><input id="rApe" autocomplete="family-name" required></div>
@@ -382,13 +385,13 @@
         <div class="mf"><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn ok">Crear cuenta</button></div>
         
       </form>
-      <form id="fForgot" hidden>
+      <form id="fForgot" hidden novalidate>
         <h3>Recuperar contraseña</h3>
         <p class="auth-help">Te enviaremos un enlace seguro a tu correo para crear una contraseña nueva.</p>
         <div class="fg"><label for="forgotEmail">Correo electrónico</label><input type="email" id="forgotEmail" autocomplete="email" required></div>
         <div class="mf"><button type="button" class="btn ghost" data-auth-back>Volver</button><button type="submit" class="btn">Enviar enlace</button></div>
       </form>
-      <form id="fReset" hidden>
+      <form id="fReset" hidden novalidate>
         <h3>Nueva contraseña</h3>
         <p class="auth-help">Elige una contraseña de al menos 6 caracteres.</p>
         <div class="fg"><label for="resetPass">Nueva contraseña</label><input type="password" id="resetPass" minlength="6" autocomplete="new-password" required></div>
@@ -526,7 +529,7 @@
   <!-- MODAL DETALLE PEDIDO -->
   <div class="modal" id="mOrd">
     <div class="mc">
-      <h3 id="ordTitle">Detalle del pedido699999</h3>
+      <h3 id="ordTitle">Detalle del pedido</h3>
       <div class="oinfo" id="ordInfo"></div>
       <div class="tw">
         <table style="min-width:0">
@@ -739,9 +742,64 @@
     function toast(msg, err) {
       const t = document.createElement('div');
       t.className = 'toast' + (err ? ' err' : '');
-      t.textContent = msg;
+      t.setAttribute('role', err ? 'alert' : 'status');
+      t.innerHTML = `<span class="toast-ic" aria-hidden="true">${err ? '✖' : '✔'}</span><span class="toast-b"><strong>${err ? 'Error:' : 'Listo:'}</strong>${esc(msg)}</span>`;
       $('#toasts').append(t);
-      setTimeout(() => t.remove(), 3500);
+      setTimeout(() => t.remove(), err ? 5500 : 3500);
+    }
+
+    /* ---------- Validación inline accesible (ARIA) ---------- */
+    function clearFieldError(input) {
+      if (!input) return;
+      input.removeAttribute('aria-invalid');
+      const errId = input.dataset.errId;
+      if (errId) {
+        const old = document.getElementById(errId);
+        if (old) old.remove();
+        input.removeAttribute('aria-describedby');
+        delete input.dataset.errId;
+      }
+    }
+    function showFieldError(input, msg) {
+      if (!input) return;
+      clearFieldError(input);
+      const id = 'err-' + (input.id || Math.random().toString(36).slice(2, 8));
+      const el = document.createElement('div');
+      el.className = 'field-err';
+      el.id = id;
+      el.setAttribute('role', 'alert');
+      el.textContent = msg;
+      input.setAttribute('aria-invalid', 'true');
+      input.setAttribute('aria-describedby', id);
+      input.dataset.errId = id;
+      const host = input.closest('.fg') || input.closest('.wrow') || input.parentElement;
+      if (host && host.classList.contains('wrow')) host.insertAdjacentElement('afterend', el);
+      else if (host) host.appendChild(el);
+      else input.insertAdjacentElement('afterend', el);
+      if (!input.dataset.errBound) {
+        input.dataset.errBound = '1';
+        input.addEventListener('input', () => clearFieldError(input));
+        input.addEventListener('change', () => clearFieldError(input));
+      }
+    }
+    function clearFormErrors(form) {
+      if (!form) return;
+      form.querySelectorAll('[aria-invalid="true"]').forEach(clearFieldError);
+      form.querySelectorAll('.field-err').forEach(el => el.remove());
+    }
+    function validateFieldList(checks) {
+      let firstBad = null;
+      for (const [el, ok, msg] of checks) {
+        if (!el) continue;
+        if (!ok) {
+          showFieldError(el, msg);
+          if (!firstBad) firstBad = el;
+        } else {
+          clearFieldError(el);
+        }
+      }
+      if (firstBad) firstBad.focus();
+      return !firstBad;
     }
 
     /* ---------- Cargando: círculo giratorio global ---------- */
@@ -1003,11 +1061,11 @@
                 }
               }
   </script>
-  <script src="fronted/assets/js/app-session-wallet.js"></script>
-  <script src="fronted/assets/js/app-catalog-cart.js"></script>
-  <script src="fronted/assets/js/app-orders-admin.js"></script>
-  <script src="fronted/assets/js/app-profile-shared.js"></script>
-  <script src="fronted/assets/js/app.js"></script>
-  <script src="fronted/features/feedback/feedback.js"></script><script src="fronted/features/project-resources/resources.js"></script>
+  <script src="frontend/assets/js/app-session-wallet.js"></script>
+  <script src="frontend/assets/js/app-catalog-cart.js"></script>
+  <script src="frontend/assets/js/app-orders-admin.js"></script>
+  <script src="frontend/assets/js/app-profile-shared.js"></script>
+  <script src="frontend/assets/js/app.js"></script>
+  <script src="frontend/features/feedback/feedback.js"></script><script src="frontend/features/project-resources/resources.js"></script>
 </body>
 </html>
