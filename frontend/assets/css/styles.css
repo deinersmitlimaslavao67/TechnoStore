@@ -2766,34 +2766,23 @@
       display: block;
     }
 
-    /* H-03 & 5.1: Barra de filtros y categorías sticky en el catálogo */
+    /* Barra de filtros y categorías estática arriba del catálogo (sin bajar al hacer scroll) */
     .catalog-bar {
-      position: sticky;
-      top: 68px;
-      z-index: 35;
-      margin: 0 -.5rem 1.25rem;
-      padding: .65rem .5rem .45rem;
-      background: rgba(10, 14, 20, .86);
-      backdrop-filter: blur(12px);
-      border-bottom: 1px solid rgba(255, 255, 255, .06);
-      border-radius: 0 0 var(--r-md) var(--r-md);
+      position: static;
+      margin: 0 0 1.25rem;
+      padding: 0;
     }
 
     .catalog-bar .tools {
-      margin-bottom: .65rem;
+      margin-bottom: .75rem;
     }
 
     .catalog-bar .chips {
       margin: 0 !important;
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      scrollbar-width: thin;
-      padding-bottom: .25rem;
+      flex-wrap: wrap;
     }
 
     .catalog-bar .chip {
-      flex: 0 0 auto;
-      white-space: nowrap;
       min-height: 44px;
       display: inline-flex;
       align-items: center;
