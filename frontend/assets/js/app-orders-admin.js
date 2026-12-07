@@ -7,15 +7,15 @@
               CANCELADO: 'low'
             };
             async function loadOrders() {
-              if (!user) return;
+              if (!authManager.user) return;
               const r = await api('pedidos_usuario', {
-                id_usuario: user.id_usuario
+                id_usuario: authManager.user.id_usuario
               });
               const rows = (r.success ? r.data : []).filter(o => o.estado !== 'CARRITO');
               $('#ordersBody').innerHTML = rows.length ? rows.map(o => `
     <tr><td>#${esc(o.id_pedido)}</td><td><span class="pill ${ESTADO[o.estado] || ''}">${esc(o.estado)}</span></td><td>${esc(o.fecha_creacion)}</td>
     <td>${esc(o.metodo_pago || 'Pendiente')}</td><td>${money(o.total)}</td>
-    <td><div class="acts"><button class="btn ghost sm" onclick="orderDetail(${+o.id_pedido})">Ver detalle</button>${o.metodo_pago === PAY_DIGITAL ? `<button class="btn ghost sm" onclick="verComprobante(${+o.id_pedido})">Comprobante</button>` : ''}${o.estado === 'PENDIENTE' ? `<button class="btn bad sm" onclick="askDelete('pedido',${+o.id_pedido},'')">Cancelar</button>` : ''}</div></td></tr>`).join('') :
+    <td><div class="acts"><button class="btn ghost sm" onclick="orderDetail(${+o.id_pedido})">Ver detalle</button>${o.metodo_pago === PAY_DIGITAL ? `<button class="btn ghost sm" onclick="TechnoStore.walletManager.verComprobante(${+o.id_pedido})">Comprobante</button>` : ''}${o.estado === 'PENDIENTE' ? `<button class="btn bad sm" onclick="askDelete('pedido',${+o.id_pedido},'')">Cancelar</button>` : ''}</div></td></tr>`).join('') :
                 '<tr><td colspan="6" style="text-align:center;color:var(--mut);padding:2rem">Aún no tienes pedidos.</td></tr>';
             }
             async function orderDetail(id) {
@@ -39,6 +39,7 @@
               loadTiendaForm();
             }
 
+            let prods = [];
             const verElim = {
               prod: false,
               cat: false,
@@ -326,7 +327,7 @@
               adminUsers = r.success ? r.data : [];
               const del = verElim.usr;
               $('#usrBody').innerHTML = adminUsers.length ? adminUsers.map(u => {
-                const me = user && +u.id_usuario === +user.id_usuario;
+                const me = authManager.user && +u.id_usuario === +authManager.user.id_usuario;
                 const nom = `<strong>${esc(u.nombre + ' ' + (u.apellido || ''))}</strong>${me ? ' <span class="pill">Tú</span>' : ''}`;
                 if (del) return `<tr><td>${nom}</td><td>${esc(u.correo)}</td><td>${esc(u.telefono || '—')}</td><td><span class="pill">${esc(u.rol)}</span></td>
       <td><button class="btn ok sm" onclick="restaurar('usuario',${+u.id_usuario})">Restaurar</button></td></tr>`;

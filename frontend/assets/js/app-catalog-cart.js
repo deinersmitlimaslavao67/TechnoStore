@@ -1,4 +1,5 @@
 /* ---------- Catálogo público ---------- */
+            let cats = [];
             const isHex = h => /^#[0-9a-fA-F]{6}$/.test(h || '');
 
             function shade(hex, f) { // f < 0 oscurece, f > 0 aclara
@@ -150,8 +151,26 @@
               b.hidden = !n;
               paintDrawer();
             }
+            function resetCartState() {
+              cart = [];
+              cartAddress = {
+                pais: '',
+                ciudad: '',
+                barrio: '',
+                direccion: ''
+              };
+              paintBadge();
+            }
+            function setCartAddress(address) {
+              cartAddress = {
+                pais: address?.pais || '',
+                ciudad: address?.ciudad || '',
+                barrio: address?.barrio || '',
+                direccion: address?.direccion || ''
+              };
+            }
             async function refreshCart() {
-              if (!user) {
+              if (!authManager.isAuthenticated()) {
                 cart = [];
                 paintBadge();
                 return;
@@ -159,17 +178,12 @@
               const r = await api('ver_carrito');
               cart = r.success ? r.data : [];
               if (r.success && !Object.values(cartAddress).some(Boolean)) {
-                cartAddress = {
-                  pais: r.pais || '',
-                  ciudad: r.ciudad || '',
-                  barrio: r.barrio || '',
-                  direccion: r.direccion || ''
-                };
+                setCartAddress(r);
               }
               paintBadge();
             }
             async function loadCart() {
-              await Promise.all([refreshCart(), refreshSaldo()]);
+              await Promise.all([refreshCart(), walletManager.refreshSaldo()]);
               paintCart();
             }
 
@@ -215,9 +229,9 @@
               paintPayInfo();
             }
             async function addCart(id) {
-              if (!user) {
+              if (!authManager.isAuthenticated()) {
                 toast('Inicia sesión para usar el carrito', true);
-                return openAuth();
+                return authManager.open();
               }
               const r = await api('agregar_carrito', {
                 id_producto: id,
@@ -249,24 +263,24 @@
                 btn.textContent = 'Confirmar pedido';
                 return;
               }
-              if (saldo === null) {
+              if (walletManager.balance === null) {
                 box.innerHTML = '<div class="paybox"><span class="sub">Consultando tu saldo…</span></div>';
                 btn.disabled = true;
                 return;
               }
-              const falta = total - saldo;
+              const falta = total - walletManager.balance;
               if (falta > 0) {
-                box.innerHTML = `<div class="paybox low"><div class="line"><span>Tu saldo</span><b>${money(saldo)}</b></div><div class="line"><span>Total del pedido</span><b>${money(total)}</b></div><div class="line"><span>Te faltan</span><b style="color:#ff8f86">${money(falta)}</b></div><button type="button" class="btn ghost sm" onclick="recargarFalta(${falta})">Recargar lo que falta</button></div>`;
+                box.innerHTML = `<div class="paybox low"><div class="line"><span>Tu saldo</span><b>${money(walletManager.balance)}</b></div><div class="line"><span>Total del pedido</span><b>${money(total)}</b></div><div class="line"><span>Te faltan</span><b style="color:#ff8f86">${money(falta)}</b></div><button type="button" class="btn ghost sm" onclick="recargarFalta(${falta})">Recargar lo que falta</button></div>`;
                 btn.disabled = true;
                 btn.textContent = 'Saldo insuficiente';
               } else {
-                box.innerHTML = `<div class="paybox ok"><div class="line"><span>Tu saldo</span><b>${money(saldo)}</b></div><div class="line"><span>Total del pedido</span><b>− ${money(total)}</b></div><div class="line"><span>Saldo después de pagar</span><b>${money(saldo - total)}</b></div></div>`;
+                box.innerHTML = `<div class="paybox ok"><div class="line"><span>Tu saldo</span><b>${money(walletManager.balance)}</b></div><div class="line"><span>Total del pedido</span><b>− ${money(total)}</b></div><div class="line"><span>Saldo después de pagar</span><b>${money(walletManager.balance - total)}</b></div></div>`;
                 btn.disabled = false;
                 btn.textContent = `Pagar ${money(total)} con dinero digital`;
               }
             }
             async function recargarFalta(falta) { // redondea hacia arriba a miles y respeta el tope por recarga
-              await recargar(Math.min(RECARGA_MAX, Math.ceil(falta / 1000) * 1000));
+              await walletManager.recargar(Math.min(RECARGA_MAX, Math.ceil(falta / 1000) * 1000));
             }
             let pagando = false;
             async function checkout() {
@@ -311,7 +325,7 @@
                   btn.textContent = txt;
                 }
                 if (digital && /saldo/i.test(r.error || '')) { // saldo insuficiente: aviso claro + salida rápida
-                  await refreshSaldo();
+                  await walletManager.refreshSaldo();
                   return notice('Saldo insuficiente', `<p>${esc(r.error)}</p><p class="sub" style="margin-top:.5rem">No se descontó nada ni se reservó stock. Recarga tu saldo o elige otro método de pago.</p>`,
                     [
                       ['Elegir otro método', 'ghost', () => close('mInfo')],
@@ -327,8 +341,7 @@
               paintBadge();
               loadList('listar_catalogo');
               if (digital && r.comprobante) {
-                saldo = +r.saldo;
-                paintSaldo();
+                walletManager.setBalance(r.saldo);
                 notice('¡Pago realizado!', `<p>Pagaste <b>${money(tot)}</b> con dinero digital. Tu pedido <b>#${r.id_pedido}</b> quedó en estado <b>PAGADO</b>.</p><p style="margin-top:.5rem">Comprobante: <b>${esc(r.comprobante)}</b><br>Saldo restante: <b>${money(r.saldo)}</b></p>${r.correo_enviado ? '' : '<p class="sub" style="margin-top:.5rem">No se pudo enviar la notificación por correo. Revisa la configuración SMTP o los permisos del destinatario.</p>'}`,
                   [
                     ['Ver mis pedidos', 'ghost', () => {
@@ -338,7 +351,7 @@
                     ['Ver comprobante', 'ok', () => {
                       close('mInfo');
                       show('orders');
-                      verComprobante(+r.id_pedido);
+                      walletManager.verComprobante(+r.id_pedido);
                     }]
                   ]);
               } else {
