@@ -62,7 +62,7 @@
               $('#productGrid').innerHTML = list.length ? list.map((p, ix) => `
     <article class="card" style="--i:${Math.min(ix, 12)}">
       <div class="ph" onclick="showProduct(${+p.id_producto})">
-        <img src="${esc(imageSrc(p))}" alt="${esc(p.nombre)}" loading="lazy" ${dat(p)}>
+        <img src="${esc(imageSrc(p))}" alt="${esc(p.nombre)}" width="400" height="300" loading="lazy" decoding="async" ${dat(p)}>
         ${+p.destacado ? '<span class="tag">Destacado</span>' : ''}${+p.stock > 0 && +p.stock <= 5 ? '<span class="tag low">Últimas unidades</span>' : ''}
       </div>
       <div class="b">
@@ -71,12 +71,33 @@
         <div class="p">${money(p.precio)}</div>
         <div class="m">${esc(p.categoria)} · ${+p.stock > 0 ? p.stock + ' disponibles' : 'Agotado'}</div>
       </div>
-      <div class="f"><button class="btn ghost full" onclick="showProduct(${+p.id_producto})">Ver detalles</button><button class="btn ok full" ${+p.stock > 0 ? '' : 'disabled'} onclick="addCart(${+p.id_producto})">Agregar al carrito</button></div>
+      <div class="f"><button class="btn ghost full" onclick="showProduct(${+p.id_producto})">Ver detalles</button><button class="btn ok full" ${+p.stock > 0 ? '' : 'disabled title="Producto agotado"'} onclick="addCart(${+p.id_producto})">${+p.stock > 0 ? 'Agregar al carrito' : 'Agotado'}</button></div>
     </article>`).join('') : '<div class="empty">No encontramos productos con esos criterios.</div>';
             }
+            function renderCatalogSkeleton(n = 8) {
+              const grid = $('#productGrid');
+              if (!grid) return;
+              grid.innerHTML = Array.from({ length: n }, () => `
+    <article class="card skel" aria-hidden="true">
+      <div class="skel-box skel-img"></div>
+      <div class="b">
+        <div class="skel-box skel-line w40"></div>
+        <div class="skel-box skel-line w90"></div>
+        <div class="skel-box skel-line w70"></div>
+      </div>
+      <div class="f">
+        <div class="skel-box skel-line btn-h"></div>
+        <div class="skel-box skel-line btn-h"></div>
+      </div>
+    </article>`).join('');
+            }
             async function loadList(action, params) {
+              renderCatalogSkeleton();
               const r = await api(action, params);
-              if (!r.success) return toast(r.error || 'Error al cargar productos', true);
+              if (!r.success) {
+                $('#productGrid').innerHTML = '<div class="empty">No se pudieron cargar los productos. Intenta nuevamente.</div>';
+                return toast(r.error || 'Error al cargar productos', true);
+              }
               cur = r.data;
               curCat = '';
               renderCatalog();
@@ -164,7 +185,7 @@
     ${cart.map(i => `<div class="ci">
       <img src="${esc(imageSrc(i))}" alt="" ${dat(i)}>
       <div class="ci-t"><strong>${esc(i.nombre)}</strong><span>${esc(i.marca)} · ${esc(i.categoria)}</span><span>${money(i.precio)} c/u</span></div>
-      <div class="qty"><button aria-label="Quitar una unidad" onclick="setQty(${+i.id_producto},${+i.cantidad - 1})">−</button><span>${+i.cantidad}</span><button aria-label="Agregar una unidad" onclick="setQty(${+i.id_producto},${+i.cantidad + 1})" ${+i.cantidad >= +i.stock ? 'disabled' : ''}>+</button></div>
+      <div class="qty"><button aria-label="Quitar una unidad" onclick="setQty(${+i.id_producto},${+i.cantidad - 1})">−</button><span>${+i.cantidad}</span><button aria-label="Agregar una unidad" onclick="setQty(${+i.id_producto},${+i.cantidad + 1})" ${+i.cantidad >= +i.stock ? 'disabled title="Stock máximo alcanzado"' : ''}>+</button></div>
       <div class="ci-s">${money(i.subtotal)}</div>
       <button class="x" aria-label="Quitar ${esc(i.nombre)} del carrito" onclick="setQty(${+i.id_producto},0)">✕</button>
     </div>`).join('')}
@@ -179,7 +200,13 @@
     </div>
     <div class="fg"><label for="cBarrio">Barrio</label><input id="cBarrio" maxlength="100" value="${esc(cartAddress.barrio)}" required oninput="cartAddress.barrio=this.value"></div>
     <div class="fg"><label for="cDir">Dirección</label><input id="cDir" maxlength="255" value="${esc(cartAddress.direccion)}" required oninput="cartAddress.direccion=this.value"></div>
-    <div class="fg"><label for="cPay">Método de pago</label><select id="cPay" onchange="cartPay=this.value;paintPayInfo()">${['Tarjeta crédito', 'PSE', 'Nequi', 'Contraentrega', PAY_DIGITAL].map(m => `<option ${m === cartPay ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
+    <div class="fg"><label for="cPay">Método de pago</label><select id="cPay" onchange="cartPay=this.value;paintPayInfo()">${[
+      ['Tarjeta crédito', 'Tarjeta de crédito (simulado)'],
+      ['PSE', 'PSE (simulado)'],
+      ['Nequi', 'Nequi (simulado)'],
+      ['Contraentrega', 'Contraentrega'],
+      [PAY_DIGITAL, 'Dinero digital — Mi Billetera (simulado)']
+    ].map(([val, lbl]) => `<option value="${esc(val)}" ${val === cartPay ? 'selected' : ''}>${esc(lbl)}</option>`).join('')}</select></div>
     <div id="payInfo" aria-live="polite"></div>
     <div class="fg chk terms-row" id="cTermsRow"><label><input type="checkbox" id="cTerms" ${termsOk ? 'checked' : ''} onchange="termsOk=this.checked"><span>He leído y acepto los <button type="button" class="linkbtn" data-terms>términos y condiciones</button></span></label></div>
     <button class="btn ok full" id="bCheckout" onclick="checkout()">Confirmar pedido</button>
@@ -244,6 +271,13 @@
             let pagando = false;
             async function checkout() {
               if (pagando) return; // evita doble clic (el backend también lo bloquea)
+              const addrOk = validateFieldList([
+                [$('#cPais'), cartAddress.pais.trim().length > 0, 'Indica el país de envío.'],
+                [$('#cCiudad'), cartAddress.ciudad.trim().length > 0, 'Indica la ciudad de envío.'],
+                [$('#cBarrio'), cartAddress.barrio.trim().length > 0, 'Indica el barrio de envío.'],
+                [$('#cDir'), cartAddress.direccion.trim().length > 0, 'Indica la dirección de entrega.']
+              ]);
+              if (!addrOk) return toast('Completa los datos de envío antes de confirmar', true);
               if (!termsOk) { // los términos son obligatorios para confirmar
                 const row = $('#cTermsRow');
                 if (row) {
@@ -295,7 +329,7 @@
               if (digital && r.comprobante) {
                 saldo = +r.saldo;
                 paintSaldo();
-                notice('¡Pago realizado!', `<p>Pagaste <b>${money(tot)}</b> con dinero digital. Tu pedido <b>#${r.id_pedido}</b> quedó en estado <b>PAGADO</b>.</p><p style="margin-top:.5rem">Comprobante: <b>${esc(r.comprobante)}</b><br>Saldo restante: <b>${money(r.saldo)}</b></p>`,
+                notice('¡Pago realizado!', `<p>Pagaste <b>${money(tot)}</b> con dinero digital. Tu pedido <b>#${r.id_pedido}</b> quedó en estado <b>PAGADO</b>.</p><p style="margin-top:.5rem">Comprobante: <b>${esc(r.comprobante)}</b><br>Saldo restante: <b>${money(r.saldo)}</b></p>${r.correo_enviado ? '' : '<p class="sub" style="margin-top:.5rem">No se pudo enviar la notificación por correo. Revisa la configuración SMTP o los permisos del destinatario.</p>'}`,
                   [
                     ['Ver mis pedidos', 'ghost', () => {
                       close('mInfo');
@@ -308,8 +342,7 @@
                     }]
                   ]);
               } else {
-                notice('¡Pedido confirmado!', `<p>Tu pedido <b>#${r.id_pedido}</b> por <b>${money(tot)}</b> quedó registrado. Puedes seguir su estado en “Mis pedidos”.</p>`);
+                notice('¡Pedido confirmado!', `<p>Tu pedido <b>#${r.id_pedido}</b> por <b>${money(tot)}</b> quedó registrado. Puedes seguir su estado en “Mis pedidos”.</p>${r.correo_enviado ? '' : '<p class="sub" style="margin-top:.5rem">No se pudo enviar la notificación por correo. Revisa la configuración SMTP o los permisos del destinatario.</p>'}`);
               }
               show('orders');
             }
-

@@ -15,10 +15,18 @@
             }
             $('#fPerfil').onsubmit = async e => {
               e.preventDefault();
+              const nom = $('#mpNom'), ape = $('#mpApe'), tel = $('#mpTel');
+              const telVal = tel.value.trim();
+              const ok = validateFieldList([
+                [nom, nom.value.trim().length > 0, 'Ingresa tu nombre.'],
+                [ape, ape.value.trim().length > 0, 'Ingresa tu apellido.'],
+                [tel, !telVal || /^[+\d\s()-]{7,20}$/.test(telVal), 'Ingresa un teléfono válido (7 a 20 dígitos).']
+              ]);
+              if (!ok) return;
               const r = await api('perfil_actualizar', {
-                nombre: $('#mpNom').value.trim(),
-                apellido: $('#mpApe').value.trim(),
-                telefono: $('#mpTel').value.trim(),
+                nombre: nom.value.trim(),
+                apellido: ape.value.trim(),
+                telefono: telVal,
                 pais: $('#mpPais').value.trim(),
                 ciudad: $('#mpCiudad').value.trim(),
                 barrio: $('#mpBarrio').value.trim(),
@@ -27,6 +35,7 @@
               if (!r.success) return toast(r.error || 'No se pudo guardar', true);
               user = r.user;
               localStorage.setItem('currentUser', JSON.stringify(user));
+              paintUser();
               cartAddress = {
                 pais: $('#mpPais').value.trim(),
                 ciudad: $('#mpCiudad').value.trim(),
@@ -37,13 +46,20 @@
             };
             $('#fPass').onsubmit = async e => {
               e.preventDefault();
-              if ($('#mpNew').value !== $('#mpNew2').value) return toast('Las contraseñas nuevas no coinciden', true);
+              const pAct = $('#mpAct'), pNew = $('#mpNew'), pNew2 = $('#mpNew2');
+              const ok = validateFieldList([
+                [pAct, pAct.value.length > 0, 'Ingresa tu contraseña actual.'],
+                [pNew, pNew.value.length >= 6, 'La nueva contraseña debe tener al menos 6 caracteres.'],
+                [pNew2, pNew2.value === pNew.value && pNew2.value.length > 0, 'Las contraseñas nuevas no coinciden.']
+              ]);
+              if (!ok) return;
               const r = await api('cambiar_password', {
-                password_actual: $('#mpAct').value,
-                password_nueva: $('#mpNew').value
+                password_actual: pAct.value,
+                password_nueva: pNew.value
               }, true);
               if (!r.success) return toast(r.error || 'No se pudo cambiar la contraseña', true);
-              $('#mpAct').value = $('#mpNew').value = $('#mpNew2').value = '';
+              pAct.value = pNew.value = pNew2.value = '';
+              clearFormErrors($('#fPass'));
               toast('Contraseña actualizada');
             };
 
@@ -64,7 +80,7 @@
       <div class="mut">${esc(p.categoria)} · ${+p.stock > 0 ? p.stock + ' disponibles' : 'Agotado'}</div>
       ${p.descripcion ? `<p class="pdesc">${esc(p.descripcion)}</p>` : ''}
       ${specs.length ? `<h4>Especificaciones</h4><ul>${specs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-      <button class="btn ok full" ${+p.stock > 0 ? '' : 'disabled'} onclick="close('mProdDet');addCart(${+p.id_producto})">Agregar al carrito</button>
+      <button class="btn ok full" ${+p.stock > 0 ? '' : 'disabled title="Producto agotado"'} onclick="close('mProdDet');addCart(${+p.id_producto})">${+p.stock > 0 ? 'Agregar al carrito' : 'Agotado'}</button>
     </div></div>`;
               open('mProdDet');
             }
@@ -156,7 +172,7 @@
                 return loadCart();
               }
               if (tipo === 'pedido') {
-                toast('Pedido cancelado');
+                toast(r.correo_enviado ? 'Pedido cancelado' : 'Pedido cancelado; no se pudo enviar el correo. Revisa SMTP y los permisos del destinatario.', !r.correo_enviado);
                 loadOrders();
                 return loadList('listar_catalogo');
               }

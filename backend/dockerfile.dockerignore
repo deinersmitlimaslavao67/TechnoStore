@@ -1,0 +1,32 @@
+# Control de versiones y editores
+.git
+.gitignore
+.gitkeep
+*.swp
+.vscode
+.idea
+
+# Secretos locales (PROHIBIDO dentro de la imagen)
+.env
+.env.*
+
+# Dependencias locales (se generan limpias en la Etapa 1 con Composer)
+vendor/
+node_modules/
+
+# Frontend, documentación y archivos ajenos al backend
+fronted/
+docs/
+logo/
+banner/
+*.mp4
+*.pdf
+*.docx
+*.drawio
+*.md
+*.zip
+*.patch
+
+# Scripts SQL (se usarán en la semana 3 con el contenedor de MySQL)
+backend/database/
+*.sql

@@ -35,9 +35,9 @@
               const total = cart.reduce((s, i) => s + +i.subtotal, 0),
                 units = cart.reduce((s, i) => s + +i.cantidad, 0);
               body.innerHTML = cart.map(i => `<div class="di">
-    <img src="${esc(imageSrc(i))}" alt="" ${dat(i)}>
+    <img src="${esc(imageSrc(i))}" alt="${esc(i.nombre)}" width="64" height="52" decoding="async" ${dat(i)}>
     <div><strong>${esc(i.nombre)}</strong><span>${money(i.precio)} c/u</span>
-      <div class="qty" style="width:max-content"><button aria-label="Quitar una unidad" onclick="setQty(${+i.id_producto},${+i.cantidad - 1})">−</button><span>${+i.cantidad}</span><button aria-label="Agregar una unidad" onclick="setQty(${+i.id_producto},${+i.cantidad + 1})" ${+i.cantidad >= +i.stock ? 'disabled' : ''}>+</button></div></div>
+      <div class="qty" style="width:max-content"><button aria-label="Quitar una unidad" onclick="setQty(${+i.id_producto},${+i.cantidad - 1})">−</button><span>${+i.cantidad}</span><button aria-label="Agregar una unidad" onclick="setQty(${+i.id_producto},${+i.cantidad + 1})" ${+i.cantidad >= +i.stock ? 'disabled title="Stock máximo alcanzado"' : ''}>+</button></div></div>
     <b>${money(i.subtotal)}</b></div>`).join('');
               foot.innerHTML = `<div class="line tot"><span>Total (${units})</span><span>${money(total)}</span></div><button class="btn ok full" id="dGo">Ir a pagar</button>`;
               $('#dGo').onclick = () => {
