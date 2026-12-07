@@ -6,10 +6,14 @@ require __DIR__ . '/../config/config.php';
 require __DIR__ . '/../services/mailer.php';   // notificaciones por correo
 
 use App\Controllers\AuthController;
+use App\Controllers\ProfileController;
+use App\Controllers\UserAdminController;
+use App\Controllers\WalletController;
 use App\Core\Database;
 use App\Core\Response;
 use App\Core\Router;
 use App\Services\AuthService;
+use App\Services\WalletService;
 
 // Ejecuta una consulta/CALL y devuelve las filas (o [] si no hay resultado)
 function q(string $sql, array $p = []): array
@@ -169,85 +173,15 @@ function migrar(): void
     }
 }
 
-// Valida nombre/apellido/teléfono/dirección (perfil propio y edición por el administrador)
-function datosPerfil(): array
-{
-    global $v;
-    $n = $v('nombre');
-    $ap = $v('apellido');
-    $t = $v('telefono');
-    $d = $v('direccion');
-    $pais = $v('pais');
-    $ciudad = $v('ciudad');
-    $barrio = $v('barrio');
-    if ($n === '' || $ap === '') Response::error('Nombre y apellido son obligatorios');
-    if (mb_strlen($n) > 80 || mb_strlen($ap) > 80) Response::error('Nombre y apellido admiten máximo 80 caracteres');
-    if (mb_strlen($t) > 20) Response::error('El teléfono admite máximo 20 caracteres');
-    if (mb_strlen($d) > 255) Response::error('La dirección admite máximo 255 caracteres');
-    foreach (['País' => $pais, 'Ciudad' => $ciudad, 'Barrio' => $barrio] as $etiqueta => $valor) {
-        if (mb_strlen($valor) > 100) Response::error("$etiqueta admite máximo 100 caracteres");
-    }
-    return [$n, $ap, $t ?: null, $pais ?: null, $ciudad ?: null, $barrio ?: null, $d ?: null];
-}
-
 function cartId(int $uid)
 {
     return q("SELECT id_pedido FROM pedido WHERE id_usuario = ? AND estado = 'CARRITO' ORDER BY id_pedido DESC LIMIT 1", [$uid])[0]['id_pedido'] ?? null;
-}
-
-// ---------- Dinero digital (saldo simulado: NO es dinero real) ----------
-const METODO_DIGITAL = 'Dinero digital';
-const RECARGA_MAX    = 10000000;   // tope por recarga
-
-// Suma o resta saldo y registra el movimiento. Úsala SOLO dentro de tx(): bloquea la fila del usuario
-// (FOR UPDATE) para que dos pagos simultáneos no puedan gastar el mismo saldo.
-// RECARGA y REEMBOLSO suman; PAGO resta. Devuelve ['id' => id_transaccion, 'saldo' => saldo final].
-function moverSaldo(int $uid, string $tipo, float $monto, ?int $idPedido = null): array
-{
-    global $db;
-    if (!in_array($tipo, ['RECARGA', 'PAGO', 'REEMBOLSO'], true)) throw new LogicException('Tipo de movimiento inválido');
-    $monto = round($monto, 2);
-    if ($monto <= 0) throw new RuntimeException('Monto inválido');
-    $fila = q('SELECT saldo_digital FROM usuario WHERE id_usuario = ? FOR UPDATE', [$uid])[0] ?? null;
-    if (!$fila) throw new RuntimeException('Usuario no encontrado');
-    $antes = (float)$fila['saldo_digital'];
-    $delta = $tipo === 'PAGO' ? -$monto : $monto;
-    if (round($antes + $delta, 2) < 0)
-        throw new RuntimeException('Saldo digital insuficiente: tienes $' . number_format($antes, 0, ',', '.') . ' y el pedido cuesta $' . number_format($monto, 0, ',', '.'));
-    q('UPDATE usuario SET saldo_digital = saldo_digital + ? WHERE id_usuario = ?', [$delta, $uid]);
-    $despues = (float)q('SELECT saldo_digital FROM usuario WHERE id_usuario = ?', [$uid])[0]['saldo_digital'];
-    q(
-        'INSERT INTO transaccion_digital (id_usuario, id_pedido, tipo, monto, saldo_anterior, saldo_posterior) VALUES (?,?,?,?,?,?)',
-        [$uid, $idPedido, $tipo, $monto, $antes, $despues]
-    );
-    return ['id' => (int)$db->lastInsertId(), 'saldo' => $despues];
 }
 
 // Total del pedido con los precios ya congelados (detalle_pedido.precio_unitario)
 function totalPedido(int $idPedido): float
 {
     return (float)(q('SELECT COALESCE(SUM(cantidad * precio_unitario), 0) AS t FROM detalle_pedido WHERE id_pedido = ?', [$idPedido])[0]['t'] ?? 0);
-}
-
-// Crea el comprobante virtual del pedido y devuelve su número (COMP-000001). Dentro de tx().
-function emitirComprobante(int $idPedido, int $uid, int $idTransaccion, float $monto): string
-{
-    global $db;
-    q('INSERT INTO comprobante (id_pedido, id_usuario, id_transaccion, monto) VALUES (?,?,?,?)', [$idPedido, $uid, $idTransaccion, $monto]);
-    $id = (int)$db->lastInsertId();
-    $numero = 'COMP-' . str_pad((string)$id, 6, '0', STR_PAD_LEFT);
-    q('UPDATE comprobante SET numero = ? WHERE id_comprobante = ?', [$numero, $id]);
-    return $numero;
-}
-
-// Si el pedido se pagó con dinero digital y todavía no se devolvió, devuelve el dinero. Dentro de tx(),
-// con la fila del pedido ya bloqueada (así un reembolso no se puede duplicar).
-function reembolsarPedido(int $idPedido): void
-{
-    $pago = q("SELECT id_usuario, monto FROM transaccion_digital WHERE id_pedido = ? AND tipo = 'PAGO' LIMIT 1", [$idPedido])[0] ?? null;
-    if (!$pago) return;   // no se pagó con dinero digital
-    if (q("SELECT 1 FROM transaccion_digital WHERE id_pedido = ? AND tipo = 'REEMBOLSO'", [$idPedido])) return;   // ya reembolsado
-    moverSaldo((int)$pago['id_usuario'], 'REEMBOLSO', (float)$pago['monto'], $idPedido);
 }
 
 $in = $_POST + $_GET;
@@ -417,43 +351,10 @@ $router->register('vaciar_carrito', function () use ($v, $in) {
 });
 
 /* ---------- Dinero digital (saldo simulado) ---------- */
-$router->register('saldo_digital', function () use ($v, $in) {
-            $u = needLogin();
-            Response::json(['saldo' => (float)q('SELECT saldo_digital FROM usuario WHERE id_usuario = ?', [$u['id_usuario']])[0]['saldo_digital']]);
-});
-$router->register('recargar_saldo', function () use ($v, $in) {
-        // el cliente se recarga a sí mismo; el administrador puede recargar a otro usuario (id_usuario)
-            $u = needLogin();
-            if (!is_numeric($v('monto'))) Response::error('Escribe un monto válido');
-            $monto = round((float)$v('monto'), 2);
-            if ($monto <= 0) Response::error('El monto debe ser mayor que cero');
-            if ($monto > RECARGA_MAX) Response::error('La recarga máxima por operación es $' . number_format(RECARGA_MAX, 0, ',', '.'));
-            $dest = ($u['rol'] === 'ADMINISTRADOR' && $v('id_usuario') !== '') ? (int)$v('id_usuario') : (int)$u['id_usuario'];
-            $mov = tx(fn() => moverSaldo($dest, 'RECARGA', $monto));
-            Response::json(['saldo' => $mov['saldo'], 'message' => 'Recarga realizada']);
-});
-$router->register('movimientos_saldo', function () use ($v, $in) {
-        // últimos 50 movimientos del usuario
-            $u = needLogin();
-            Response::json(['data' => q('SELECT t.id_transaccion, t.tipo, t.monto, t.saldo_anterior, t.saldo_posterior, t.fecha, t.id_pedido, c.numero AS comprobante
-                              FROM transaccion_digital t LEFT JOIN comprobante c ON c.id_transaccion = t.id_transaccion
-                              WHERE t.id_usuario = ? ORDER BY t.id_transaccion DESC LIMIT 50', [$u['id_usuario']])]);
-});
-$router->register('obtener_comprobante', function () use ($v, $in) {
-        // del propio usuario; el administrador puede ver cualquiera
-            $u = needLogin();
-            $id = (int)$v('id_pedido');
-            $c = q("SELECT c.numero, c.monto, c.fecha_emision, c.id_pedido, c.id_usuario, pe.metodo_pago, pe.estado,
-                           CONCAT(us.nombre, ' ', us.apellido) AS cliente, us.correo
-                    FROM comprobante c JOIN pedido pe ON pe.id_pedido = c.id_pedido JOIN usuario us ON us.id_usuario = c.id_usuario
-                    WHERE c.id_pedido = ?", [$id])[0] ?? null;
-            if (!$c || ($u['rol'] !== 'ADMINISTRADOR' && (int)$c['id_usuario'] !== (int)$u['id_usuario'])) Response::error('Comprobante no encontrado', 404);
-            unset($c['id_usuario']);
-            $c['items'] = q('SELECT pr.nombre AS producto, d.cantidad, d.precio_unitario, d.cantidad * d.precio_unitario AS subtotal
-                             FROM detalle_pedido d JOIN producto pr ON pr.id_producto = d.id_producto
-                             WHERE d.id_pedido = ? ORDER BY d.id_detalle', [$id]);
-            Response::json(['data' => $c]);
-});
+$router->register('saldo_digital', [WalletController::class, 'saldo']);
+$router->register('recargar_saldo', [WalletController::class, 'recargar']);
+$router->register('movimientos_saldo', [WalletController::class, 'movimientos']);
+$router->register('obtener_comprobante', [WalletController::class, 'comprobante']);
 $router->register('confirmar_pedido', function () use ($v, $in) {
             $u = needLogin();
             $cid = cartId($u['id_usuario']);
@@ -466,8 +367,8 @@ $router->register('confirmar_pedido', function () use ($v, $in) {
             if (mb_strlen($dir) < 6) Response::error('Escribe una dirección de envío válida');
             if ($pais === '' || $ciudad === '' || $barrio === '') Response::error('Completa país, ciudad y barrio');
             foreach ([$pais, $ciudad, $barrio] as $parte) if (mb_strlen($parte) > 100) Response::error('País, ciudad o barrio demasiado largos');
-            if (!in_array($mp, ['Tarjeta crédito', 'PSE', 'Nequi', 'Contraentrega', METODO_DIGITAL], true)) Response::error('Elige un método de pago');
-            $digital = ($mp === METODO_DIGITAL);
+            if (!in_array($mp, ['Tarjeta crédito', 'PSE', 'Nequi', 'Contraentrega', WalletService::METODO_DIGITAL], true)) Response::error('Elige un método de pago');
+            $digital = ($mp === WalletService::METODO_DIGITAL);
             $res = tx(function () use ($cid, $dir, $pais, $ciudad, $barrio, $mp, $u, $digital) {
                 // Bloquea el pedido: si llega un doble clic, la 2.ª petición ya lo verá fuera de CARRITO y no cobrará dos veces
                 $estadoActual = q('SELECT estado FROM pedido WHERE id_pedido = ? FOR UPDATE', [$cid])[0]['estado'] ?? null;
@@ -485,8 +386,8 @@ $router->register('confirmar_pedido', function () use ($v, $in) {
                 if (!$digital) return [];
                 // Descuenta el saldo y emite el comprobante. Si el saldo no alcanza se deshace TODO (también el stock).
                 $total = totalPedido((int)$cid);
-                $mov = moverSaldo((int)$u['id_usuario'], 'PAGO', $total, (int)$cid);
-                return ['comprobante' => emitirComprobante((int)$cid, (int)$u['id_usuario'], $mov['id'], $total), 'saldo' => $mov['saldo']];
+                $mov = WalletService::moverSaldo((int)$u['id_usuario'], 'PAGO', $total, (int)$cid);
+                return ['comprobante' => WalletService::emitirComprobante((int)$cid, (int)$u['id_usuario'], $mov['id'], $total), 'saldo' => $mov['saldo']];
             });
             $correoEnviado = notificarPedido((int)$cid);   // el correo no revierte la compra si el SMTP falla
             Response::json(['id_pedido' => $cid, 'correo_enviado' => $correoEnviado] + $res);
@@ -593,7 +494,7 @@ $router->register('cambiar_estado_pedido', function () use ($v, $in) {
                     throw new RuntimeException("No se puede pasar un pedido de {$p['estado']} a $nuevo");
                 if ($nuevo === 'CANCELADO') {
                     q('UPDATE producto p JOIN detalle_pedido d ON d.id_producto = p.id_producto SET p.stock = p.stock + d.cantidad WHERE d.id_pedido = ?', [$id]);
-                    reembolsarPedido($id);   // si se pagó con dinero digital, devuelve el saldo
+                    WalletService::reembolsarPedido($id);   // si se pagó con dinero digital, devuelve el saldo
                 }
                 q('UPDATE pedido SET estado = ? WHERE id_pedido = ?', [$nuevo, $id]);
             });
@@ -627,68 +528,17 @@ $router->register('guardar_tienda', function () use ($v, $in) {
                                 descripcion_tienda, correo_contacto, telefono_contacto, id_usuario) VALUES (?,?,?,?,?,?,?,?,?)', $vals);
             Response::json();
 });
-$router->register('listar_usuarios', function () use ($v, $in) {
-            needAdmin();
-            Response::json(['data' => q('SELECT id_usuario, nombre, apellido, correo, telefono, pais, ciudad, barrio, direccion, rol FROM usuario WHERE activo = TRUE ORDER BY fecha_registro DESC, id_usuario DESC')]);
-});
-$router->register('cambiar_rol', function () use ($v, $in) {
-            $u = needAdmin();
-            if ((int)$v('id_usuario') === (int)$u['id_usuario']) Response::error('No puedes cambiar tu propio rol');
-            $objetivo = q('SELECT rol FROM usuario WHERE id_usuario = ? AND activo = TRUE', [(int)$v('id_usuario')])[0] ?? null;
-            if (!$objetivo) Response::error('Usuario no encontrado', 404);
-            if ($objetivo['rol'] !== 'CLIENTE') Response::error('No puedes cambiar el rol de otro administrador', 403);
-            q('CALL sp_cambiar_rol(?,?)', [(int)$v('id_usuario'), $v('rol')]);
-            Response::json();
-});
-$router->register('eliminar_usuario', function () use ($v, $in) {
-            $u = needAdmin();
-            if ((int)$v('id_usuario') === (int)$u['id_usuario']) Response::error('No puedes eliminar tu propia cuenta');
-            $objetivo = q('SELECT rol FROM usuario WHERE id_usuario = ? AND activo = TRUE', [(int)$v('id_usuario')])[0] ?? null;
-            if (!$objetivo) Response::error('Usuario no encontrado', 404);
-            if ($objetivo['rol'] !== 'CLIENTE') Response::error('No puedes eliminar otra cuenta de administrador', 403);
-            q('CALL sp_eliminar_usuario(?)', [(int)$v('id_usuario')]);
-            Response::json();
-});
+$router->register('listar_usuarios', [UserAdminController::class, 'listar']);
+$router->register('cambiar_rol', [UserAdminController::class, 'cambiarRol']);
+$router->register('eliminar_usuario', [UserAdminController::class, 'eliminar']);
 
 /* ---------- Usuarios: edición por el administrador ---------- */
-$router->register('admin_actualizar_usuario', function () use ($v, $in) {
-            needAdmin();
-            $uid = (int)$v('id_usuario');
-            [$n, $ap, $t, $pais, $ciudad, $barrio, $d] = datosPerfil();
-            if (!q('SELECT 1 FROM usuario WHERE id_usuario = ? AND activo = TRUE', [$uid])) Response::error('Usuario no encontrado', 404);
-            q('UPDATE usuario SET nombre = ?, apellido = ?, telefono = ?, pais = ?, ciudad = ?, barrio = ?, direccion = ? WHERE id_usuario = ?', [$n, $ap, $t, $pais, $ciudad, $barrio, $d, $uid]);
-            if ($uid === (int)me()['id_usuario']) {
-                $_SESSION['user']['nombre'] = $n;
-                $_SESSION['user']['apellido'] = $ap;
-            }
-            Response::json();
-});
+$router->register('admin_actualizar_usuario', [UserAdminController::class, 'actualizar']);
 
 /* ---------- Mi perfil (cliente o administrador sobre su propia cuenta) ---------- */
-$router->register('perfil_obtener', function () use ($v, $in) {
-            $u = needLogin();
-            Response::json(['data' => q('SELECT id_usuario, nombre, apellido, correo, telefono, pais, ciudad, barrio, direccion, rol FROM usuario WHERE id_usuario = ?', [$u['id_usuario']])[0] ?? null]);
-});
-$router->register('perfil_actualizar', function () use ($v, $in) {
-            $u = needLogin();
-            [$n, $ap, $t, $pais, $ciudad, $barrio, $d] = datosPerfil();
-            q('UPDATE usuario SET nombre = ?, apellido = ?, telefono = ?, pais = ?, ciudad = ?, barrio = ?, direccion = ? WHERE id_usuario = ?', [$n, $ap, $t, $pais, $ciudad, $barrio, $d, $u['id_usuario']]);
-            $_SESSION['user']['nombre'] = $n;
-            $_SESSION['user']['apellido'] = $ap;
-            Response::json(['user' => $_SESSION['user']]);
-});
-$router->register('cambiar_password', function () use ($v, $in) {
-            $u = needLogin();
-            $actual = $v('password_actual');
-            $nueva = $v('password_nueva');
-            $hash = q('SELECT contrasena_hash FROM usuario WHERE id_usuario = ?', [$u['id_usuario']])[0]['contrasena_hash'] ?? '';
-            $okPw = password_verify($actual, $hash) || (strpos($hash, '$2y$10$hashEjemplo') === 0 && $actual === '123456');
-            if (!$okPw) Response::error('La contraseña actual no es correcta');
-            if (strlen($nueva) < 6) Response::error('La nueva contraseña debe tener al menos 6 caracteres');
-            q('UPDATE usuario SET contrasena_hash = ? WHERE id_usuario = ?', [password_hash($nueva, PASSWORD_DEFAULT), $u['id_usuario']]);
-            session_regenerate_id(true);
-            Response::json(['message' => 'Contraseña actualizada']);
-});
+$router->register('perfil_obtener', [ProfileController::class, 'obtener']);
+$router->register('perfil_actualizar', [ProfileController::class, 'actualizar']);
+$router->register('cambiar_password', [ProfileController::class, 'cambiarPassword']);
 
 /* ---------- Restaurar elementos dados de baja ---------- */
 $router->register('listar_eliminados', function () use ($v, $in) {
@@ -700,7 +550,7 @@ $router->register('listar_eliminados', function () use ($v, $in) {
                 case 'categoria':
                     Response::json(['data' => q('SELECT id_categoria, nombre, descripcion FROM categoria WHERE activa = FALSE ORDER BY nombre')]);
                 case 'usuario':
-                    Response::json(['data' => q('SELECT id_usuario, nombre, apellido, correo, telefono, rol FROM usuario WHERE activo = FALSE ORDER BY nombre')]);
+                    Response::json(['data' => UserAdminController::listarEliminados()]);
             }
             Response::error('Tipo no válido');
 });
@@ -719,8 +569,7 @@ $router->register('restaurar', function () use ($v, $in) {
                     q('UPDATE categoria SET activa = TRUE WHERE id_categoria = ?', [$rid]);
                     break;
                 case 'usuario':
-                    if (!q('SELECT 1 FROM usuario WHERE id_usuario = ? AND activo = FALSE', [$rid])) Response::error('Usuario no encontrado entre los eliminados', 404);
-                    q('UPDATE usuario SET activo = TRUE WHERE id_usuario = ?', [$rid]);
+                    UserAdminController::restaurar($rid);
                     break;
                 default:
                     Response::error('Tipo no válido');

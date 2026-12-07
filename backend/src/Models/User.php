@@ -210,4 +210,82 @@ class User
     {
         self::query('DELETE FROM restablecimiento_contrasena WHERE id_usuario = ?', [$userId]);
     }
+
+    /* ---------- Perfil y administración de usuarios ---------- */
+
+    public static function findProfileById(int $userId): ?array
+    {
+        return self::query(
+            'SELECT id_usuario, nombre, apellido, correo, telefono, pais, ciudad, barrio, direccion, rol
+             FROM usuario WHERE id_usuario = ?',
+            [$userId]
+        )[0] ?? null;
+    }
+
+    public static function updateProfile(int $userId, array $profileData): void
+    {
+        self::query(
+            'UPDATE usuario SET nombre = ?, apellido = ?, telefono = ?, pais = ?, ciudad = ?, barrio = ?, direccion = ? WHERE id_usuario = ?',
+            [
+                $profileData['nombre'],
+                $profileData['apellido'],
+                $profileData['telefono'],
+                $profileData['pais'],
+                $profileData['ciudad'],
+                $profileData['barrio'],
+                $profileData['direccion'],
+                $userId,
+            ]
+        );
+    }
+
+    public static function getPasswordHashById(int $userId): string
+    {
+        return (string) (self::query('SELECT contrasena_hash FROM usuario WHERE id_usuario = ?', [$userId])[0]['contrasena_hash'] ?? '');
+    }
+
+    public static function listActive(): array
+    {
+        return self::query(
+            'SELECT id_usuario, nombre, apellido, correo, telefono, pais, ciudad, barrio, direccion, rol
+             FROM usuario WHERE activo = TRUE ORDER BY fecha_registro DESC, id_usuario DESC'
+        );
+    }
+
+    public static function findActiveRoleById(int $userId): ?array
+    {
+        return self::query('SELECT rol FROM usuario WHERE id_usuario = ? AND activo = TRUE', [$userId])[0] ?? null;
+    }
+
+    public static function existsActive(int $userId): bool
+    {
+        return !empty(self::query('SELECT 1 FROM usuario WHERE id_usuario = ? AND activo = TRUE', [$userId]));
+    }
+
+    public static function changeRole(int $userId, string $role): void
+    {
+        self::query('CALL sp_cambiar_rol(?,?)', [$userId, $role]);
+    }
+
+    public static function softDelete(int $userId): void
+    {
+        self::query('CALL sp_eliminar_usuario(?)', [$userId]);
+    }
+
+    public static function listDeleted(): array
+    {
+        return self::query(
+            'SELECT id_usuario, nombre, apellido, correo, telefono, rol
+             FROM usuario WHERE activo = FALSE ORDER BY nombre'
+        );
+    }
+
+    public static function restore(int $userId): bool
+    {
+        if (empty(self::query('SELECT 1 FROM usuario WHERE id_usuario = ? AND activo = FALSE', [$userId]))) {
+            return false;
+        }
+        self::query('UPDATE usuario SET activo = TRUE WHERE id_usuario = ?', [$userId]);
+        return true;
+    }
 }
