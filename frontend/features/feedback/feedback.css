@@ -1,0 +1,107 @@
+.feedback-launch {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 80;
+  border-radius: 999px;
+  padding: .65rem 1.15rem;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .38)
+}
+
+/* Reserva espacio inferior en el footer para que el botón flotante nunca tape "Ver anexos y video" ni el contacto */
+.foot {
+  padding-bottom: 5.25rem !important
+}
+
+@media (max-width: 640px) {
+  .feedback-launch {
+    right: .85rem;
+    bottom: .85rem;
+    font-size: .88rem;
+    padding: .55rem .95rem
+  }
+
+  .foot {
+    padding-bottom: 5.5rem !important
+  }
+}
+
+.feedback-launch[hidden] {
+  display: none
+}
+
+.feedback-modal {
+  z-index: 120
+}
+
+.feedback-modal .mc {
+  max-width: 560px
+}
+
+.feedback-modal textarea {
+  min-height: 150px;
+  resize: vertical
+}
+
+.feedback-notice {
+  min-height: 1.4rem;
+  margin-bottom: .75rem;
+  color: var(--mut);
+  font-size: .9rem
+}
+
+.feedback-notice.error {
+  color: var(--bad)
+}
+
+.feedback-list {
+  display: grid;
+  gap: .85rem
+}
+
+.feedback-card {
+  padding: 1rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px
+}
+
+.feedback-card-head,
+.feedback-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  flex-wrap: wrap
+}
+
+.feedback-card p {
+  margin: .75rem 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap
+}
+
+.feedback-card pre {
+  max-height: 220px;
+  overflow: auto;
+  padding: .75rem;
+  background: var(--bg);
+  border-radius: 6px;
+  font-size: .8rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere
+}
+
+.feedback-status {
+  min-width: 150px;
+  padding: .4rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff
+}
+
+.feedback-page {
+  color: var(--mut);
+  font-size: .82rem;
+  overflow-wrap: anywhere
+}

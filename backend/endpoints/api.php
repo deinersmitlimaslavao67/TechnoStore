@@ -80,8 +80,23 @@ function countryNames(): array
 function migrar(): void
 {
     global $db;
-    if (!empty($_SESSION['mig_ok'])) return;
+    if ((int)($_SESSION['mig_version'] ?? 0) >= 2) return;
     try {
+        if (empty($_SESSION['mig_recuperacion_ok'])) {
+            $db->exec('CREATE TABLE IF NOT EXISTS token_recuperacion (
+                token_hash CHAR(64) PRIMARY KEY,
+                id_usuario INT NOT NULL,
+                creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                expira_en DATETIME NOT NULL,
+                usado_en DATETIME NULL,
+                INDEX idx_token_recuperacion_usuario (id_usuario),
+                CONSTRAINT fk_token_recuperacion_usuario FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario)
+                    ON UPDATE CASCADE ON DELETE CASCADE
+            ) ENGINE=InnoDB');
+            $_SESSION['mig_recuperacion_ok'] = 1;
+        }
+        if (!empty($_SESSION['mig_ok'])) return;
+
         $addUsuarioColumn = [
             'pais' => 'ALTER TABLE usuario ADD COLUMN pais VARCHAR(100) NULL AFTER telefono',
             'ciudad' => 'ALTER TABLE usuario ADD COLUMN ciudad VARCHAR(100) NULL AFTER pais',
@@ -145,7 +160,15 @@ function migrar(): void
             CONSTRAINT fk_comprobante_usuario FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario) ON UPDATE CASCADE ON DELETE RESTRICT,
             CONSTRAINT fk_comprobante_transaccion FOREIGN KEY (id_transaccion) REFERENCES transaccion_digital (id_transaccion) ON UPDATE CASCADE ON DELETE RESTRICT,
             UNIQUE KEY uq_comprobante_pedido (id_pedido)) ENGINE=InnoDB');
-        $_SESSION['mig_ok'] = 1;
+        $db->exec('CREATE TABLE IF NOT EXISTS restablecimiento_contrasena (
+            token_hash CHAR(64) NOT NULL PRIMARY KEY,
+            id_usuario INT NOT NULL,
+            vence DATETIME NOT NULL,
+            fecha_creacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            CONSTRAINT fk_reset_usuario FOREIGN KEY (id_usuario) REFERENCES usuario (id_usuario) ON UPDATE CASCADE ON DELETE CASCADE,
+            INDEX idx_reset_usuario_vence (id_usuario, vence)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+        $_SESSION['mig_version'] = 2;
     } catch (PDOException $e) {
         fail('No se pudo actualizar la base de datos: ' . $e->getMessage(), 500);
     }
@@ -272,13 +295,31 @@ try {
                                                          correo_contacto, telefono_contacto
                                                   FROM personalizacion_tienda ORDER BY id_personalizacion DESC LIMIT 1')[0] ?? null]);
         case 'listar_catalogo':
-            out(['data' => q('CALL sp_listar_catalogo()')]);
+            out(['data' => q("SELECT p.id_producto, p.nombre, p.marca, c.nombre AS categoria,
+                                     p.precio, p.stock, p.imagen_url, p.destacado
+                              FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria
+                              WHERE p.activo = TRUE AND c.activa = TRUE
+                              ORDER BY p.destacado DESC, c.nombre, p.nombre")]);
         case 'obtener_vista_catalogo':
-            out(['data' => q('SELECT * FROM v_catalogo_publico ORDER BY categoria, nombre')]);
+            out(['data' => q("SELECT p.id_producto, p.nombre, p.marca, p.descripcion, p.especificaciones,
+                                     p.precio, p.stock, p.imagen_url, p.destacado,
+                                     c.id_categoria, c.nombre AS categoria
+                              FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria
+                              WHERE p.activo = TRUE AND c.activa = TRUE
+                              ORDER BY c.nombre, p.nombre")]);
         case 'obtener_destacados':
-            out(['data' => q('SELECT * FROM v_productos_destacados')]);
+            out(['data' => q("SELECT p.id_producto, p.nombre, p.marca, p.precio, p.imagen_url, c.nombre AS categoria
+                              FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria
+                              WHERE p.activo = TRUE AND c.activa = TRUE AND p.destacado = TRUE
+                              ORDER BY c.nombre, p.nombre")]);
         case 'buscar_productos':
-            out(['data' => q('CALL sp_buscar_productos(?)', [$v('q')])]);
+            $busqueda = '%' . $v('q') . '%';
+            out(['data' => q("SELECT p.id_producto, p.nombre, p.marca, c.nombre AS categoria,
+                                     p.precio, p.stock, p.imagen_url, p.destacado
+                              FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria
+                              WHERE p.activo = TRUE AND c.activa = TRUE
+                                AND (p.nombre LIKE ? OR p.marca LIKE ?)
+                              ORDER BY p.nombre", [$busqueda, $busqueda])]);
         case 'listar_categorias':
             out(['data' => q('CALL sp_listar_categorias()')]);
         case 'obtener_paises':
@@ -299,6 +340,59 @@ try {
             sort($cities, SORT_NATURAL | SORT_FLAG_CASE);
             out(['data' => $cities]);
 
+        case 'solicitar_recuperacion':
+            $correo = $v('correo');
+            if (!filter_var($correo, FILTER_VALIDATE_EMAIL) || mb_strlen($correo) > 120) fail('Correo no válido');
+            $cuenta = q('SELECT id_usuario, nombre FROM usuario WHERE correo = ? AND activo = TRUE', [$correo])[0] ?? null;
+            if ($cuenta && !MAIL_ENABLED) {
+                error_log('[solicitar_recuperacion] MAIL_ENABLED está desactivado; no se pudo enviar el enlace.');
+            } elseif ($cuenta && !class_exists(PHPMailer\PHPMailer\PHPMailer::class)) {
+                error_log('[solicitar_recuperacion] PHPMailer no está instalado; ejecuta composer install.');
+            } elseif ($cuenta) {
+                q('DELETE FROM token_recuperacion
+                   WHERE id_usuario = ? AND (expira_en <= NOW() OR (usado_en IS NOT NULL AND usado_en < DATE_SUB(NOW(), INTERVAL 1 DAY)))',
+                    [(int)$cuenta['id_usuario']]);
+                $recientes = q("SELECT COUNT(*) AS total FROM token_recuperacion
+                                WHERE id_usuario = ? AND creado_en >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)", [(int)$cuenta['id_usuario']])[0]['total'] ?? 0;
+                if ((int)$recientes < 3) {
+                    $token = bin2hex(random_bytes(32));
+                    $hash = hash('sha256', $token);
+                    q('UPDATE token_recuperacion SET usado_en = NOW() WHERE id_usuario = ? AND usado_en IS NULL', [(int)$cuenta['id_usuario']]);
+                    q('INSERT INTO token_recuperacion (token_hash, id_usuario, expira_en) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 60 MINUTE))', [$hash, (int)$cuenta['id_usuario']]);
+
+                    $urlBase = APP_URL;
+                    if ($urlBase === '') {
+                        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+                        $host = $_SERVER['SERVER_NAME'] ?? 'localhost';
+                        $port = (int)($_SERVER['SERVER_PORT'] ?? ($scheme === 'https' ? 443 : 80));
+                        $portPart = in_array($port, [80, 443], true) ? '' : ':' . $port;
+                        $path = dirname(dirname($_SERVER['SCRIPT_NAME'] ?? '/TechnoStore/backend/endpoints/api.php'));
+                        $urlBase = $scheme . '://' . $host . $portPart . rtrim($path, '/');
+                    }
+                    $url = $urlBase . '/recuperar_contraseña.php?token=' . rawurlencode($token);
+                    if (!enviarRecuperacionPassword($correo, (string)$cuenta['nombre'], $url)) {
+                        q('UPDATE token_recuperacion SET usado_en = NOW() WHERE token_hash = ?', [$hash]);
+                    }
+                }
+            }
+            out(['message' => 'Si el correo está registrado y el servicio de correo está disponible, recibirás instrucciones para restablecer tu contraseña.']);
+
+        case 'restablecer_password':
+            $token = $v('token');
+            $nueva = $v('password');
+            if (!preg_match('/^[a-f0-9]{64}$/i', $token)) fail('El enlace de recuperación no es válido o ya venció');
+            if (strlen($nueva) < 6) fail('La contraseña debe tener al menos 6 caracteres');
+            tx(function () use ($token, $nueva) {
+                $hash = hash('sha256', $token);
+                $registro = q('SELECT t.id_usuario FROM token_recuperacion t
+                               JOIN usuario u ON u.id_usuario = t.id_usuario AND u.activo = TRUE
+                               WHERE t.token_hash = ? AND t.usado_en IS NULL AND t.expira_en > NOW() FOR UPDATE', [$hash])[0] ?? null;
+                if (!$registro) throw new RuntimeException('El enlace de recuperación no es válido o ya venció');
+                q('UPDATE usuario SET contrasena_hash = ? WHERE id_usuario = ?', [password_hash($nueva, PASSWORD_DEFAULT), (int)$registro['id_usuario']]);
+                q('UPDATE token_recuperacion SET usado_en = NOW() WHERE id_usuario = ? AND usado_en IS NULL', [(int)$registro['id_usuario']]);
+            });
+            out(['message' => 'Tu contraseña fue restablecida. Ya puedes iniciar sesión.']);
+
             /* ---------- Sesión ---------- */
             case 'sesion':
                 out(['user' => me()]);
@@ -306,6 +400,39 @@ try {
             $_SESSION = [];
             session_destroy();
             out();
+        case 'forgot_password':
+            $correo = $v('correo');
+            if (!filter_var($correo, FILTER_VALIDATE_EMAIL) || mb_strlen($correo) > 120) fail('Correo no válido');
+            if (!MAIL_ENABLED) fail('El servicio de correo no está configurado. Contacta al administrador.', 503);
+            $cuenta = q('SELECT id_usuario, nombre FROM usuario WHERE correo = ? AND activo = TRUE LIMIT 1', [$correo])[0] ?? null;
+            if ($cuenta) {
+                $token = bin2hex(random_bytes(32));
+                $tokenHash = hash('sha256', $token);
+                q('DELETE FROM restablecimiento_contrasena WHERE id_usuario = ?', [(int)$cuenta['id_usuario']]);
+                q('INSERT INTO restablecimiento_contrasena (token_hash, id_usuario, vence) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))', [$tokenHash, (int)$cuenta['id_usuario']]);
+                $url = APP_URL . '/reset-password.php?token=' . rawurlencode($token);
+                if (!enviarRestablecimientoContrasena($correo, $cuenta['nombre'], $url)) {
+                    q('DELETE FROM restablecimiento_contrasena WHERE token_hash = ?', [$tokenHash]);
+                }
+            }
+            out(['message' => 'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.']);
+        case 'reset_password':
+            $token = $v('token');
+            $password = $v('password');
+            if (!preg_match('/^[a-f0-9]{64}$/', $token)) fail('El enlace no es válido o ya venció.');
+            if (strlen($password) < 6) fail('La contraseña debe tener al menos 6 caracteres.');
+            if ($password !== $v('password_confirmacion')) fail('Las contraseñas no coinciden.');
+            $tokenHash = hash('sha256', $token);
+            tx(function () use ($tokenHash, $password) {
+                $fila = q('SELECT r.id_usuario FROM restablecimiento_contrasena r
+                            JOIN usuario u ON u.id_usuario = r.id_usuario AND u.activo = TRUE
+                           WHERE r.token_hash = ? AND r.vence > NOW() FOR UPDATE', [$tokenHash])[0] ?? null;
+                if (!$fila) throw new RuntimeException('El enlace no es válido o ya venció.');
+                $uid = (int)$fila['id_usuario'];
+                q('UPDATE usuario SET contrasena_hash = ? WHERE id_usuario = ? AND activo = TRUE', [password_hash($password, PASSWORD_DEFAULT), $uid]);
+                q('DELETE FROM restablecimiento_contrasena WHERE id_usuario = ?', [$uid]);
+            });
+            out(['message' => 'Tu contraseña fue actualizada. Ya puedes iniciar sesión.']);
         case 'login':
             $r = q('CALL sp_login_usuario(?)', [$v('correo')])[0] ?? null;
             if (!$r) fail('Correo o contraseña incorrectos', 401);
@@ -471,8 +598,8 @@ try {
                 $mov = moverSaldo((int)$u['id_usuario'], 'PAGO', $total, (int)$cid);
                 return ['comprobante' => emitirComprobante((int)$cid, (int)$u['id_usuario'], $mov['id'], $total), 'saldo' => $mov['saldo']];
             });
-            notificarPedido((int)$cid);   // correo: pedido recibido
-            out(['id_pedido' => $cid] + $res);
+            $correoEnviado = notificarPedido((int)$cid);   // el correo no revierte la compra si el SMTP falla
+            out(['id_pedido' => $cid, 'correo_enviado' => $correoEnviado] + $res);
         case 'cancelar_pedido':   // solo pedidos PENDIENTE del propio usuario; devuelve el stock
             $u = needLogin();
             $id = (int)$v('id_pedido');
@@ -483,8 +610,8 @@ try {
                 q('UPDATE producto p JOIN detalle_pedido d ON d.id_producto = p.id_producto SET p.stock = p.stock + d.cantidad WHERE d.id_pedido = ?', [$id]);
                 q("UPDATE pedido SET estado = 'CANCELADO' WHERE id_pedido = ?", [$id]);
             });
-            notificarPedido($id);   // correo: pedido cancelado
-            out();
+            $correoEnviado = notificarPedido($id);
+            out(['correo_enviado' => $correoEnviado]);
 
             /* ---------- Administrador ---------- */
         case 'admin_productos':
@@ -567,8 +694,8 @@ try {
                 }
                 q('UPDATE pedido SET estado = ? WHERE id_pedido = ?', [$nuevo, $id]);
             });
-            notificarPedido($id);   // correo: avisa al cliente del nuevo estado
-            out();
+            $correoEnviado = notificarPedido($id);
+            out(['correo_enviado' => $correoEnviado]);
 
             /* ----- Personalización de la tienda ----- */
         case 'tienda_admin':
@@ -601,29 +728,30 @@ try {
         case 'cambiar_rol':
             $u = needAdmin();
             if ((int)$v('id_usuario') === (int)$u['id_usuario']) fail('No puedes cambiar tu propio rol');
+            $objetivo = q('SELECT rol FROM usuario WHERE id_usuario = ? AND activo = TRUE', [(int)$v('id_usuario')])[0] ?? null;
+            if (!$objetivo) fail('Usuario no encontrado', 404);
+            if ($objetivo['rol'] !== 'CLIENTE') fail('No puedes cambiar el rol de otro administrador', 403);
             q('CALL sp_cambiar_rol(?,?)', [(int)$v('id_usuario'), $v('rol')]);
             out();
         case 'eliminar_usuario':
             $u = needAdmin();
             if ((int)$v('id_usuario') === (int)$u['id_usuario']) fail('No puedes eliminar tu propia cuenta');
+            $objetivo = q('SELECT rol FROM usuario WHERE id_usuario = ? AND activo = TRUE', [(int)$v('id_usuario')])[0] ?? null;
+            if (!$objetivo) fail('Usuario no encontrado', 404);
+            if ($objetivo['rol'] !== 'CLIENTE') fail('No puedes eliminar otra cuenta de administrador', 403);
             q('CALL sp_eliminar_usuario(?)', [(int)$v('id_usuario')]);
             out();
 
             /* ---------- Usuarios: edición por el administrador ---------- */
         case 'admin_actualizar_usuario':
-            $adm = needAdmin();
+            needAdmin();
             $uid = (int)$v('id_usuario');
             [$n, $ap, $t, $pais, $ciudad, $barrio, $d] = datosPerfil();
-            if (!filter_var($v('correo'), FILTER_VALIDATE_EMAIL) || mb_strlen($v('correo')) > 120) fail('Correo no válido');
-            $pw = $v('password');
-            if ($pw !== '' && strlen($pw) < 6) fail('La contraseña debe tener al menos 6 caracteres');
             if (!q('SELECT 1 FROM usuario WHERE id_usuario = ? AND activo = TRUE', [$uid])) fail('Usuario no encontrado', 404);
-            q('UPDATE usuario SET nombre = ?, apellido = ?, correo = ?, telefono = ?, pais = ?, ciudad = ?, barrio = ?, direccion = ? WHERE id_usuario = ?', [$n, $ap, $v('correo'), $t, $pais, $ciudad, $barrio, $d, $uid]);
-            if ($pw !== '') q('UPDATE usuario SET contrasena_hash = ? WHERE id_usuario = ?', [password_hash($pw, PASSWORD_DEFAULT), $uid]);
-            if ($uid === (int)$adm['id_usuario']) {
+            q('UPDATE usuario SET nombre = ?, apellido = ?, telefono = ?, pais = ?, ciudad = ?, barrio = ?, direccion = ? WHERE id_usuario = ?', [$n, $ap, $t, $pais, $ciudad, $barrio, $d, $uid]);
+            if ($uid === (int)me()['id_usuario']) {
                 $_SESSION['user']['nombre'] = $n;
                 $_SESSION['user']['apellido'] = $ap;
-                $_SESSION['user']['correo'] = $v('correo');
             }
             out();
 
@@ -690,21 +818,28 @@ try {
         case 'subir_imagen':
             needAdmin();
             $f = $_FILES['archivo'] ?? null;
+            $destino = $v('destino', 'logo');
+            if (!in_array($destino, ['logo', 'banner'], true)) fail('Destino de imagen no válido');
             if (!$f || $f['error'] === UPLOAD_ERR_NO_FILE) fail('Elige una imagen');
             if ($f['error'] === UPLOAD_ERR_INI_SIZE || $f['error'] === UPLOAD_ERR_FORM_SIZE || $f['size'] > 2 * 1024 * 1024) fail('La imagen supera el máximo de 2 MB');
             if ($f['error'] !== UPLOAD_ERR_OK) fail('No se pudo subir el archivo');
             $info = @getimagesize($f['tmp_name']);
             $ext = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_GIF => 'gif', IMAGETYPE_WEBP => 'webp'][$info[2] ?? 0] ?? null;
             if (!$ext) fail('Formato no válido: usa JPG, PNG, GIF o WEBP');
-            $dir = __DIR__ . '/img/uploads';
-            if (!is_dir($dir) && !@mkdir($dir, 0755, true)) fail('No se pudo crear la carpeta img/uploads (revisa permisos)', 500);
+            $dir = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . $destino;
+            if (!is_dir($dir) && !@mkdir($dir, 0755, true)) fail("No se pudo crear la carpeta $destino (revisa permisos)", 500);
             $nombreArchivo = bin2hex(random_bytes(8)) . '.' . $ext;   // nombre aleatorio y extensión decidida por el servidor
-            if (!move_uploaded_file($f['tmp_name'], "$dir/$nombreArchivo")) fail('No se pudo guardar la imagen (revisa permisos de img/uploads)', 500);
-            out(['ruta' => "img/uploads/$nombreArchivo"]);
+            if (!move_uploaded_file($f['tmp_name'], $dir . DIRECTORY_SEPARATOR . $nombreArchivo)) fail("No se pudo guardar la imagen (revisa permisos de $destino)", 500);
+            out(['ruta' => "$destino/$nombreArchivo"]);
 
             /* ---------- Público: detalle de un producto ---------- */
         case 'detalle_producto':
-            $r = q('SELECT * FROM v_catalogo_publico WHERE id_producto = ?', [(int)$v('id_producto')])[0] ?? null;
+            $r = q("SELECT p.id_producto, p.nombre, p.marca, p.descripcion, p.especificaciones,
+                            p.precio, p.stock, p.imagen_url, p.destacado,
+                            c.id_categoria, c.nombre AS categoria
+                     FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria
+                     WHERE p.id_producto = ? AND p.activo = TRUE AND c.activa = TRUE",
+                    [(int)$v('id_producto')])[0] ?? null;
             $r ? out(['data' => $r]) : fail('Este producto ya no está disponible', 404);
 
         default:
