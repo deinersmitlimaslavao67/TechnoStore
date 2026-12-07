@@ -14,18 +14,30 @@ class StoreController
     {
     }
 
+<<<<<<< HEAD
     public function getPublic(): never
+=======
+    public function getPublic(): void
+>>>>>>> ac77e2f4613a9f9e065796649c8536bea5ad63ee
     {
         Response::json(['data' => $this->store->getPublic()]);
     }
 
+<<<<<<< HEAD
     public function getAdmin(): never
+=======
+    public function getAdmin(): void
+>>>>>>> ac77e2f4613a9f9e065796649c8536bea5ad63ee
     {
         AuthService::needAdmin();
         Response::json(['data' => $this->store->getAdmin()]);
     }
 
+<<<<<<< HEAD
     public function save(array $input): never
+=======
+    public function save(array $input): void
+>>>>>>> ac77e2f4613a9f9e065796649c8536bea5ad63ee
     {
         $user = AuthService::needAdmin();
         try {

@@ -278,6 +278,7 @@ migrar();
 
 $productModel = new Product($db);
 $categoryModel = new Category($db);
+<<<<<<< HEAD
 $storeModel = new StoreSettings($db);
 $catalogController = new CatalogController($productModel, $categoryModel);
 $productAdminController = new ProductAdminController($productModel);
@@ -287,16 +288,34 @@ $storeController = new StoreController($storeModel);
 $router = new Router();
 
 /* ---------- Público ---------- */
+=======
+$storeSettingsModel = new StoreSettings($db);
+
+$catalogController = new CatalogController($productModel, $categoryModel);
+$productAdminController = new ProductAdminController($productModel);
+$categoryAdminController = new CategoryAdminController($categoryModel);
+$storeController = new StoreController($storeSettingsModel);
+
+$router = new Router();
+
+>>>>>>> ac77e2f4613a9f9e065796649c8536bea5ad63ee
 $router->register('obtener_tienda', fn() => $storeController->getPublic());
 $router->register('listar_catalogo', fn() => $catalogController->listCatalog());
 $router->register('obtener_vista_catalogo', fn() => $catalogController->getCatalogView());
 $router->register('obtener_destacados', fn() => $catalogController->getFeatured());
 $router->register('buscar_productos', fn() => $catalogController->searchProducts($v('q')));
 $router->register('listar_categorias', fn() => $catalogController->listCategories());
+<<<<<<< HEAD
 $router->register('obtener_paises', function () {
     Response::json(['data' => countryNames()]);
 });
 $router->register('obtener_ciudades', function () use ($v) {
+=======
+$router->register('obtener_paises', function () use ($v, $in) {
+            Response::json(['data' => countryNames()]);
+});
+$router->register('obtener_ciudades', function () use ($v, $in) {
+>>>>>>> ac77e2f4613a9f9e065796649c8536bea5ad63ee
             $pais = $v('pais');
             if ($pais === '') Response::error('Selecciona un país');
             $query = $v('q');
@@ -484,6 +503,7 @@ $router->register('cancelar_pedido', function () use ($v, $in) {
 /* ---------- Administrador ---------- */
 $router->register('admin_productos', fn() => $productAdminController->listAdmin());
 $router->register('obtener_producto', fn() => $productAdminController->getProduct((int)$v('id_producto')));
+<<<<<<< HEAD
 $router->register('crear_producto', fn(array $params) => $productAdminController->create($params));
 $router->register('actualizar_producto', fn(array $params) => $productAdminController->update($params));
 $router->register('eliminar_producto', fn() => $productAdminController->delete((int)$v('id_producto')));
@@ -491,6 +511,14 @@ $router->register('actualizar_stock', fn() => $productAdminController->updateSto
 
 $router->register('crear_categoria', fn(array $params) => $categoryAdminController->create($params));
 $router->register('actualizar_categoria', fn(array $params) => $categoryAdminController->update($params));
+=======
+$router->register('crear_producto', fn() => $productAdminController->create($in));
+$router->register('actualizar_producto', fn() => $productAdminController->update($in));
+$router->register('eliminar_producto', fn() => $productAdminController->delete((int)$v('id_producto')));
+$router->register('actualizar_stock', fn() => $productAdminController->updateStock($v('nombre_producto'), (int)$v('nuevo_stock')));
+$router->register('crear_categoria', fn() => $categoryAdminController->create($in));
+$router->register('actualizar_categoria', fn() => $categoryAdminController->update($in));
+>>>>>>> ac77e2f4613a9f9e065796649c8536bea5ad63ee
 $router->register('eliminar_categoria', fn() => $categoryAdminController->delete((int)$v('id_categoria')));
 
 /* ----- Pedidos (administrador) ----- */
@@ -529,9 +557,14 @@ $router->register('cambiar_estado_pedido', function () use ($v, $in) {
 
 /* ----- Personalización de la tienda ----- */
 $router->register('tienda_admin', fn() => $storeController->getAdmin());
+<<<<<<< HEAD
 $router->register('guardar_tienda', fn(array $params) => $storeController->save($params));
 
 $router->register('listar_usuarios', function () {
+=======
+$router->register('guardar_tienda', fn() => $storeController->save($in));
+$router->register('listar_usuarios', function () use ($v, $in) {
+>>>>>>> ac77e2f4613a9f9e065796649c8536bea5ad63ee
             needAdmin();
             Response::json(['data' => q('SELECT id_usuario, nombre, apellido, correo, telefono, pais, ciudad, barrio, direccion, rol FROM usuario WHERE activo = TRUE ORDER BY fecha_registro DESC, id_usuario DESC')]);
 });
@@ -596,6 +629,7 @@ $router->register('cambiar_password', function () use ($v, $in) {
 
 /* ---------- Restaurar elementos dados de baja ---------- */
 $router->register('listar_eliminados', function () use ($v, $productAdminController, $categoryAdminController) {
+<<<<<<< HEAD
     needAdmin();
     match ($v('tipo')) {
         'producto'  => $productAdminController->listDeleted(),
@@ -619,6 +653,33 @@ $router->register('restaurar', function () use ($v, $productAdminController, $ca
         })(),
         default     => Response::error('Tipo no válido'),
     };
+=======
+            switch ($v('tipo')) {
+                case 'producto':
+                    $productAdminController->listDeleted();
+                case 'categoria':
+                    $categoryAdminController->listDeleted();
+                case 'usuario':
+                    needAdmin();
+                    Response::json(['data' => q('SELECT id_usuario, nombre, apellido, correo, telefono, rol FROM usuario WHERE activo = FALSE ORDER BY nombre')]);
+            }
+            Response::error('Tipo no válido');
+});
+$router->register('restaurar', function () use ($v, $productAdminController, $categoryAdminController) {
+            $rid = (int)$v('id');
+            switch ($v('tipo')) {
+                case 'producto':
+                    $productAdminController->restore($rid);
+                case 'categoria':
+                    $categoryAdminController->restore($rid);
+                case 'usuario':
+                    needAdmin();
+                    if (!q('SELECT 1 FROM usuario WHERE id_usuario = ? AND activo = FALSE', [$rid])) Response::error('Usuario no encontrado entre los eliminados', 404);
+                    q('UPDATE usuario SET activo = TRUE WHERE id_usuario = ?', [$rid]);
+                    Response::json();
+            }
+            Response::error('Tipo no válido');
+>>>>>>> ac77e2f4613a9f9e065796649c8536bea5ad63ee
 });
 
 /* ---------- Subida de imágenes (administrador) ---------- */

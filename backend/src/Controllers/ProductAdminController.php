@@ -14,19 +14,31 @@ class ProductAdminController
     {
     }
 
+<<<<<<< HEAD
     public function listAdmin(): never
+=======
+    public function listAdmin(): void
+>>>>>>> ac77e2f4613a9f9e065796649c8536bea5ad63ee
     {
         AuthService::needAdmin();
         Response::json(['data' => $this->products->listAdmin()]);
     }
 
+<<<<<<< HEAD
     public function getProduct(int $productId): never
+=======
+    public function getProduct(int $productId): void
+>>>>>>> ac77e2f4613a9f9e065796649c8536bea5ad63ee
     {
         AuthService::needAdmin();
         Response::json(['data' => $this->products->findAdminById($productId)]);
     }
 
+<<<<<<< HEAD
     public function create(array $input): never
+=======
+    public function create(array $input): void
+>>>>>>> ac77e2f4613a9f9e065796649c8536bea5ad63ee
     {
         AuthService::needAdmin();
         try {
@@ -37,7 +49,11 @@ class ProductAdminController
         Response::json();
     }
 
+<<<<<<< HEAD
     public function update(array $input): never
+=======
+    public function update(array $input): void
+>>>>>>> ac77e2f4613a9f9e065796649c8536bea5ad63ee
     {
         AuthService::needAdmin();
         try {
@@ -48,27 +64,43 @@ class ProductAdminController
         Response::json();
     }
 
+<<<<<<< HEAD
     public function delete(int $productId): never
+=======
+    public function delete(int $productId): void
+>>>>>>> ac77e2f4613a9f9e065796649c8536bea5ad63ee
     {
         AuthService::needAdmin();
         $this->products->softDelete($productId);
         Response::json();
     }
 
+<<<<<<< HEAD
     public function updateStock(string $productName, int $newStock): never
+=======
+    public function updateStock(string $productName, int $newStock): void
+>>>>>>> ac77e2f4613a9f9e065796649c8536bea5ad63ee
     {
         AuthService::needAdmin();
         $this->products->updateStock($productName, $newStock);
         Response::json();
     }
 
+<<<<<<< HEAD
     public function listDeleted(): never
+=======
+    public function listDeleted(): void
+>>>>>>> ac77e2f4613a9f9e065796649c8536bea5ad63ee
     {
         AuthService::needAdmin();
         Response::json(['data' => $this->products->listDeleted()]);
     }
 
+<<<<<<< HEAD
     public function restore(int $productId): never
+=======
+    public function restore(int $productId): void
+>>>>>>> ac77e2f4613a9f9e065796649c8536bea5ad63ee
     {
         AuthService::needAdmin();
         try {
