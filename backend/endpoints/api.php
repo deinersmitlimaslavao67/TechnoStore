@@ -5,9 +5,11 @@ header('Content-Type: application/json; charset=utf-8');
 require __DIR__ . '/../config/config.php';
 require __DIR__ . '/../services/mailer.php';   // notificaciones por correo
 
+use App\Controllers\AuthController;
 use App\Core\Database;
 use App\Core\Response;
 use App\Core\Router;
+use App\Services\AuthService;
 
 // Ejecuta una consulta/CALL y devuelve las filas (o [] si no hay resultado)
 function q(string $sql, array $p = []): array
@@ -263,19 +265,15 @@ function urlSegura(string $s): bool
 
 function me()
 {
-    return $_SESSION['user'] ?? null;
+    return AuthService::currentUser();
 }
 function needLogin()
 {
-    $u = me();
-    if (!$u) Response::error('Debes iniciar sesión', 401);
-    return $u;
+    return AuthService::needAuth();
 }
 function needAdmin()
 {
-    $u = needLogin();
-    if ($u['rol'] !== 'ADMINISTRADOR') Response::error('Solo para administradores', 403);
-    return $u;
+    return AuthService::needAdmin();
 }
 
 migrar();
@@ -339,144 +337,16 @@ $router->register('obtener_ciudades', function () use ($v, $in) {
             sort($cities, SORT_NATURAL | SORT_FLAG_CASE);
             Response::json(['data' => $cities]);
 });
-$router->register('solicitar_recuperacion', function () use ($v, $in) {
-            $correo = $v('correo');
-            if (!filter_var($correo, FILTER_VALIDATE_EMAIL) || mb_strlen($correo) > 120) Response::error('Correo no válido');
-            $cuenta = q('SELECT id_usuario, nombre FROM usuario WHERE correo = ? AND activo = TRUE', [$correo])[0] ?? null;
-            if ($cuenta && !MAIL_ENABLED) {
-                error_log('[solicitar_recuperacion] MAIL_ENABLED está desactivado; no se pudo enviar el enlace.');
-            } elseif ($cuenta && !class_exists(PHPMailer\PHPMailer\PHPMailer::class)) {
-                error_log('[solicitar_recuperacion] PHPMailer no está instalado; ejecuta composer install.');
-            } elseif ($cuenta) {
-                q('DELETE FROM token_recuperacion
-                   WHERE id_usuario = ? AND (expira_en <= NOW() OR (usado_en IS NOT NULL AND usado_en < DATE_SUB(NOW(), INTERVAL 1 DAY)))',
-                    [(int)$cuenta['id_usuario']]);
-                $recientes = q("SELECT COUNT(*) AS total FROM token_recuperacion
-                                WHERE id_usuario = ? AND creado_en >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)", [(int)$cuenta['id_usuario']])[0]['total'] ?? 0;
-                if ((int)$recientes < 3) {
-                    $token = bin2hex(random_bytes(32));
-                    $hash = hash('sha256', $token);
-                    q('UPDATE token_recuperacion SET usado_en = NOW() WHERE id_usuario = ? AND usado_en IS NULL', [(int)$cuenta['id_usuario']]);
-                    q('INSERT INTO token_recuperacion (token_hash, id_usuario, expira_en) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 60 MINUTE))', [$hash, (int)$cuenta['id_usuario']]);
-
-                    $urlBase = APP_URL;
-                    if ($urlBase === '') {
-                        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-                        $host = $_SERVER['SERVER_NAME'] ?? 'localhost';
-                        $port = (int)($_SERVER['SERVER_PORT'] ?? ($scheme === 'https' ? 443 : 80));
-                        $portPart = in_array($port, [80, 443], true) ? '' : ':' . $port;
-                        $path = dirname(dirname($_SERVER['SCRIPT_NAME'] ?? '/TechnoStore/backend/endpoints/api.php'));
-                        $urlBase = $scheme . '://' . $host . $portPart . rtrim($path, '/');
-                    }
-                    $url = $urlBase . '/recuperar_contraseña.php?token=' . rawurlencode($token);
-                    if (!enviarRecuperacionPassword($correo, (string)$cuenta['nombre'], $url)) {
-                        q('UPDATE token_recuperacion SET usado_en = NOW() WHERE token_hash = ?', [$hash]);
-                    }
-                }
-            }
-            Response::json(['message' => 'Si el correo está registrado y el servicio de correo está disponible, recibirás instrucciones para restablecer tu contraseña.']);
-});
-$router->register('restablecer_password', function () use ($v, $in) {
-            $token = $v('token');
-            $nueva = $v('password');
-            if (!preg_match('/^[a-f0-9]{64}$/i', $token)) Response::error('El enlace de recuperación no es válido o ya venció');
-            if (strlen($nueva) < 6) Response::error('La contraseña debe tener al menos 6 caracteres');
-            tx(function () use ($token, $nueva) {
-                $hash = hash('sha256', $token);
-                $registro = q('SELECT t.id_usuario FROM token_recuperacion t
-                               JOIN usuario u ON u.id_usuario = t.id_usuario AND u.activo = TRUE
-                               WHERE t.token_hash = ? AND t.usado_en IS NULL AND t.expira_en > NOW() FOR UPDATE', [$hash])[0] ?? null;
-                if (!$registro) throw new RuntimeException('El enlace de recuperación no es válido o ya venció');
-                q('UPDATE usuario SET contrasena_hash = ? WHERE id_usuario = ?', [password_hash($nueva, PASSWORD_DEFAULT), (int)$registro['id_usuario']]);
-                q('UPDATE token_recuperacion SET usado_en = NOW() WHERE id_usuario = ? AND usado_en IS NULL', [(int)$registro['id_usuario']]);
-            });
-            Response::json(['message' => 'Tu contraseña fue restablecida. Ya puedes iniciar sesión.']);
-});
+$router->register('solicitar_recuperacion', [AuthController::class, 'solicitarRecuperacion']);
+$router->register('restablecer_password', [AuthController::class, 'restablecerPassword']);
 
 /* ---------- Sesión ---------- */
-$router->register('sesion', function () use ($v, $in) {
-                Response::json(['user' => me()]);
-});
-$router->register('logout', function () use ($v, $in) {
-            $_SESSION = [];
-            session_destroy();
-            Response::json();
-});
-$router->register('forgot_password', function () use ($v, $in) {
-            $correo = $v('correo');
-            if (!filter_var($correo, FILTER_VALIDATE_EMAIL) || mb_strlen($correo) > 120) Response::error('Correo no válido');
-            if (!MAIL_ENABLED) Response::error('El servicio de correo no está configurado. Contacta al administrador.', 503);
-            $cuenta = q('SELECT id_usuario, nombre FROM usuario WHERE correo = ? AND activo = TRUE LIMIT 1', [$correo])[0] ?? null;
-            if ($cuenta) {
-                $token = bin2hex(random_bytes(32));
-                $tokenHash = hash('sha256', $token);
-                q('DELETE FROM restablecimiento_contrasena WHERE id_usuario = ?', [(int)$cuenta['id_usuario']]);
-                q('INSERT INTO restablecimiento_contrasena (token_hash, id_usuario, vence) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))', [$tokenHash, (int)$cuenta['id_usuario']]);
-                $url = APP_URL . '/reset-password.php?token=' . rawurlencode($token);
-                if (!enviarRestablecimientoContrasena($correo, $cuenta['nombre'], $url)) {
-                    q('DELETE FROM restablecimiento_contrasena WHERE token_hash = ?', [$tokenHash]);
-                }
-            }
-            Response::json(['message' => 'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.']);
-});
-$router->register('reset_password', function () use ($v, $in) {
-            $token = $v('token');
-            $password = $v('password');
-            if (!preg_match('/^[a-f0-9]{64}$/', $token)) Response::error('El enlace no es válido o ya venció.');
-            if (strlen($password) < 6) Response::error('La contraseña debe tener al menos 6 caracteres.');
-            if ($password !== $v('password_confirmacion')) Response::error('Las contraseñas no coinciden.');
-            $tokenHash = hash('sha256', $token);
-            tx(function () use ($tokenHash, $password) {
-                $fila = q('SELECT r.id_usuario FROM restablecimiento_contrasena r
-                            JOIN usuario u ON u.id_usuario = r.id_usuario AND u.activo = TRUE
-                           WHERE r.token_hash = ? AND r.vence > NOW() FOR UPDATE', [$tokenHash])[0] ?? null;
-                if (!$fila) throw new RuntimeException('El enlace no es válido o ya venció.');
-                $uid = (int)$fila['id_usuario'];
-                q('UPDATE usuario SET contrasena_hash = ? WHERE id_usuario = ? AND activo = TRUE', [password_hash($password, PASSWORD_DEFAULT), $uid]);
-                q('DELETE FROM restablecimiento_contrasena WHERE id_usuario = ?', [$uid]);
-            });
-            Response::json(['message' => 'Tu contraseña fue actualizada. Ya puedes iniciar sesión.']);
-});
-$router->register('login', function () use ($v, $in) {
-            $r = q('CALL sp_login_usuario(?)', [$v('correo')])[0] ?? null;
-            if (!$r) Response::error('Correo o contraseña incorrectos', 401);
-            $ok = password_verify($v('password'), $r['contrasena_hash']);
-            // Usuarios de ejemplo del .sql (hash falso): la primera vez entran con 123456
-            // y se les guarda un hash real automáticamente. No hace falta ningún script.
-            if (!$ok && strpos($r['contrasena_hash'], '$2y$10$hashEjemplo') === 0 && $v('password') === '123456') {
-                q('UPDATE usuario SET contrasena_hash = ? WHERE id_usuario = ?', [password_hash('123456', PASSWORD_DEFAULT), $r['id_usuario']]);
-                $ok = true;
-            }
-            if (!$ok) Response::error('Correo o contraseña incorrectos', 401);
-            session_regenerate_id(true);
-            unset($r['contrasena_hash']);
-            $_SESSION['user'] = $r;
-            Response::json(['user' => $r]);
-});
-$router->register('registrar', function () use ($v, $in) {
-            if ($v('nombre') === '' || $v('apellido') === '' || $v('correo') === '') Response::error('Completa nombre, apellido y correo');
-            if (!filter_var($v('correo'), FILTER_VALIDATE_EMAIL)) Response::error('Correo no válido');
-            if (mb_strlen($v('telefono')) > 20 || mb_strlen($v('direccion')) > 255) Response::error('Teléfono o dirección demasiado largos');
-            foreach ([$v('pais'), $v('ciudad'), $v('barrio')] as $parte) if (mb_strlen($parte) > 100) Response::error('País, ciudad o barrio demasiado largos');
-            if (strlen($v('password')) < 6) Response::error('La contraseña debe tener al menos 6 caracteres');
-            if ($v('terminos') !== '1') Response::error('Debes aceptar los términos y condiciones para crear tu cuenta');
-            $id = q('CALL sp_registrar_usuario(?,?,?,?,?,?)', [
-                $v('nombre'),
-                $v('apellido'),
-                $v('correo'),
-                password_hash($v('password'), PASSWORD_DEFAULT),
-                $v('telefono') ?: null,
-                $v('direccion') ?: null
-            ])[0]['id_usuario'];
-            q(
-                'UPDATE usuario SET pais = ?, ciudad = ?, barrio = ? WHERE id_usuario = ?',
-                [$v('pais') ?: null, $v('ciudad') ?: null, $v('barrio') ?: null, $id]
-            );
-            session_regenerate_id(true);
-            // El rol siempre es CLIENTE (lo fija el procedimiento, nunca el formulario)
-            $_SESSION['user'] = ['id_usuario' => $id, 'nombre' => $v('nombre'), 'apellido' => $v('apellido'), 'correo' => $v('correo'), 'rol' => 'CLIENTE'];
-            Response::json(['user' => $_SESSION['user']]);
-});
+$router->register('sesion', [AuthController::class, 'sesion']);
+$router->register('logout', [AuthController::class, 'logout']);
+$router->register('forgot_password', [AuthController::class, 'forgotPassword']);
+$router->register('reset_password', [AuthController::class, 'resetPassword']);
+$router->register('login', [AuthController::class, 'login']);
+$router->register('registrar', [AuthController::class, 'registrar']);
 
 /* ---------- Cliente (usa SIEMPRE el id de la sesión) ---------- */
 $router->register('agregar_carrito', function () use ($v, $in) {
