@@ -23,7 +23,7 @@ class CategoryAdminController
                 isset($input['descripcion']) ? (string)$input['descripcion'] : null
             );
         } catch (InvalidArgumentException | RuntimeException $e) {
-            Response::error($e->getMessage(), $e->getCode() ?: 400);
+            Response::error($e->getMessage(), (int)$e->getCode() ?: 400);
         }
         Response::json();
     }
@@ -38,7 +38,7 @@ class CategoryAdminController
                 isset($input['descripcion']) ? (string)$input['descripcion'] : null
             );
         } catch (InvalidArgumentException | RuntimeException $e) {
-            Response::error($e->getMessage(), $e->getCode() ?: 400);
+            Response::error($e->getMessage(), (int)$e->getCode() ?: 400);
         }
         Response::json();
     }
@@ -62,7 +62,7 @@ class CategoryAdminController
         try {
             $this->categories->restore($categoryId);
         } catch (RuntimeException $e) {
-            Response::error($e->getMessage(), $e->getCode() ?: 400);
+            Response::error($e->getMessage(), (int)$e->getCode() ?: 400);
         }
         Response::json();
     }

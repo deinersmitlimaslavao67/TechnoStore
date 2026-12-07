@@ -54,7 +54,7 @@ if (!($db instanceof PDO)) {
     Response::error('No se pudo conectar a MySQL. Verifica DB_HOST, DB_PORT, DB_NAME, DB_USER y DB_PASS.', 500);
 }
 
-function geoJson(string $url, array $payload = null): array
+function geoJson(string $url, ?array $payload = null): array
 {
     $options = [
         'http' => [
@@ -195,15 +195,6 @@ $in = $_POST + $_GET;
 $a  = $in['action'] ?? '';
 $v  = fn(string $k, $d = '') => isset($in[$k]) ? trim((string)$in[$k]) : $d;
 
-// Ruta de imagen segura: relativa (img/logo.png) o URL http(s), sin comillas, paréntesis ni espacios
-function urlSegura(string $s): bool
-{
-    return mb_strlen($s) <= 255 && (
-        preg_match('#^https?://[^\s"\'()<>\\\\]+$#i', $s) === 1 ||
-        preg_match('#^(?!/)[A-Za-z0-9_\-./%]+$#', $s) === 1
-    );
-}
-
 function me()
 {
     return AuthService::currentUser();
@@ -230,16 +221,28 @@ $storeController = new StoreController($storeSettingsModel);
 
 $router = new Router();
 
-$router->register('obtener_tienda', fn() => $storeController->getPublic());
-$router->register('listar_catalogo', fn() => $catalogController->listCatalog());
-$router->register('obtener_vista_catalogo', fn() => $catalogController->getCatalogView());
-$router->register('obtener_destacados', fn() => $catalogController->getFeatured());
-$router->register('buscar_productos', fn() => $catalogController->searchProducts($v('q')));
-$router->register('listar_categorias', fn() => $catalogController->listCategories());
-$router->register('obtener_paises', function () use ($v, $in) {
+$router->register('obtener_tienda', function () use ($storeController) {
+            $storeController->getPublic();
+});
+$router->register('listar_catalogo', function () use ($catalogController) {
+            $catalogController->listCatalog();
+});
+$router->register('obtener_vista_catalogo', function () use ($catalogController) {
+            $catalogController->getCatalogView();
+});
+$router->register('obtener_destacados', function () use ($catalogController) {
+            $catalogController->getFeatured();
+});
+$router->register('buscar_productos', function () use ($catalogController, $v) {
+            $catalogController->searchProducts($v('q'));
+});
+$router->register('listar_categorias', function () use ($catalogController) {
+            $catalogController->listCategories();
+});
+$router->register('obtener_paises', function () {
             Response::json(['data' => countryNames()]);
 });
-$router->register('obtener_ciudades', function () use ($v, $in) {
+$router->register('obtener_ciudades', function () use ($v) {
             $pais = $v('pais');
             if ($pais === '') Response::error('Selecciona un país');
             $query = $v('q');
@@ -267,12 +270,12 @@ $router->register('login', [AuthController::class, 'login']);
 $router->register('registrar', [AuthController::class, 'registrar']);
 
 /* ---------- Cliente (usa SIEMPRE el id de la sesión) ---------- */
-$router->register('agregar_carrito', function () use ($v, $in) {
+$router->register('agregar_carrito', function () use ($v) {
             $u = needLogin();
             q('CALL sp_agregar_al_carrito(?,?,?)', [$u['id_usuario'], (int)$v('id_producto'), max(1, (int)$v('cantidad', 1))]);
             Response::json(['message' => 'Producto añadido al carrito']);
 });
-$router->register('pedidos_usuario', function () use ($v, $in) {
+$router->register('pedidos_usuario', function () {
             $u = needLogin();
             Response::json(['data' => q("SELECT pe.id_pedido, pe.estado, pe.fecha_creacion, pe.fecha_compra, pe.metodo_pago,
                               pe.pais_envio, pe.ciudad_envio, pe.barrio_envio, pe.direccion_envio,
@@ -282,7 +285,7 @@ $router->register('pedidos_usuario', function () use ($v, $in) {
                        FROM pedido pe WHERE pe.id_usuario = ?
                        ORDER BY pe.fecha_creacion DESC, pe.id_pedido DESC", [$u['id_usuario']])]);
 });
-$router->register('detalle_pedido', function () use ($v, $in) {
+$router->register('detalle_pedido', function () use ($v) {
             $u = needLogin();
             $id = (int)$v('id_pedido');
             if ($u['rol'] !== 'ADMINISTRADOR' && !q('SELECT 1 FROM pedido WHERE id_pedido=? AND id_usuario=?', [$id, $u['id_usuario']]))
@@ -293,7 +296,7 @@ $router->register('detalle_pedido', function () use ($v, $in) {
                        FROM detalle_pedido d JOIN producto pr ON pr.id_producto = d.id_producto
                        WHERE d.id_pedido = ? ORDER BY d.id_detalle', [$id])]);
 });
-$router->register('ver_carrito', function () use ($v, $in) {
+$router->register('ver_carrito', function () {
             $u = needLogin();
             $items = q("SELECT d.id_detalle, p.id_producto, p.nombre, p.marca, p.imagen_url, c.nombre AS categoria,
                                p.precio, p.stock, d.cantidad, (d.cantidad * p.precio) AS subtotal
@@ -311,7 +314,7 @@ $router->register('ver_carrito', function () use ($v, $in) {
                 'barrio' => $address['barrio'] ?? ''
             ]);
 });
-$router->register('actualizar_carrito', function () use ($v, $in) {
+$router->register('actualizar_carrito', function () use ($v) {
         // cantidad <= 0 quita el producto
             $u = needLogin();
             $pid = (int)$v('id_producto');
@@ -328,7 +331,7 @@ $router->register('actualizar_carrito', function () use ($v, $in) {
             q('UPDATE detalle_pedido SET cantidad = ? WHERE id_pedido = ? AND id_producto = ?', [$n, $cid, $pid]);
             Response::json();
 });
-$router->register('vaciar_carrito', function () use ($v, $in) {
+$router->register('vaciar_carrito', function () {
             $u = needLogin();
             if ($cid = cartId($u['id_usuario'])) q('DELETE FROM detalle_pedido WHERE id_pedido = ?', [$cid]);
             Response::json();
@@ -339,7 +342,7 @@ $router->register('saldo_digital', [WalletController::class, 'saldo']);
 $router->register('recargar_saldo', [WalletController::class, 'recargar']);
 $router->register('movimientos_saldo', [WalletController::class, 'movimientos']);
 $router->register('obtener_comprobante', [WalletController::class, 'comprobante']);
-$router->register('confirmar_pedido', function () use ($v, $in) {
+$router->register('confirmar_pedido', function () use ($v) {
             $u = needLogin();
             $cid = cartId($u['id_usuario']);
             $dir = $v('direccion_envio');
@@ -376,7 +379,7 @@ $router->register('confirmar_pedido', function () use ($v, $in) {
             $correoEnviado = notificarPedido((int)$cid);   // el correo no revierte la compra si el SMTP falla
             Response::json(['id_pedido' => $cid, 'correo_enviado' => $correoEnviado] + $res);
 });
-$router->register('cancelar_pedido', function () use ($v, $in) {
+$router->register('cancelar_pedido', function () use ($v) {
         // solo pedidos PENDIENTE del propio usuario; devuelve el stock
             $u = needLogin();
             $id = (int)$v('id_pedido');
@@ -392,18 +395,36 @@ $router->register('cancelar_pedido', function () use ($v, $in) {
 });
 
 /* ---------- Administrador ---------- */
-$router->register('admin_productos', fn() => $productAdminController->listAdmin());
-$router->register('obtener_producto', fn() => $productAdminController->getProduct((int)$v('id_producto')));
-$router->register('crear_producto', fn() => $productAdminController->create($in));
-$router->register('actualizar_producto', fn() => $productAdminController->update($in));
-$router->register('eliminar_producto', fn() => $productAdminController->delete((int)$v('id_producto')));
-$router->register('actualizar_stock', fn() => $productAdminController->updateStock($v('nombre_producto'), (int)$v('nuevo_stock')));
-$router->register('crear_categoria', fn() => $categoryAdminController->create($in));
-$router->register('actualizar_categoria', fn() => $categoryAdminController->update($in));
-$router->register('eliminar_categoria', fn() => $categoryAdminController->delete((int)$v('id_categoria')));
+$router->register('admin_productos', function () use ($productAdminController) {
+            $productAdminController->listAdmin();
+});
+$router->register('obtener_producto', function () use ($productAdminController, $v) {
+            $productAdminController->getProduct((int)$v('id_producto'));
+});
+$router->register('crear_producto', function () use ($productAdminController, $in) {
+            $productAdminController->create($in);
+});
+$router->register('actualizar_producto', function () use ($productAdminController, $in) {
+            $productAdminController->update($in);
+});
+$router->register('eliminar_producto', function () use ($productAdminController, $v) {
+            $productAdminController->delete((int)$v('id_producto'));
+});
+$router->register('actualizar_stock', function () use ($productAdminController, $v) {
+            $productAdminController->updateStock($v('nombre_producto'), (int)$v('nuevo_stock'));
+});
+$router->register('crear_categoria', function () use ($categoryAdminController, $in) {
+            $categoryAdminController->create($in);
+});
+$router->register('actualizar_categoria', function () use ($categoryAdminController, $in) {
+            $categoryAdminController->update($in);
+});
+$router->register('eliminar_categoria', function () use ($categoryAdminController, $v) {
+            $categoryAdminController->delete((int)$v('id_categoria'));
+});
 
 /* ----- Pedidos (administrador) ----- */
-$router->register('admin_pedidos', function () use ($v, $in) {
+$router->register('admin_pedidos', function () {
             needAdmin();
             Response::json(['data' => q("SELECT pe.id_pedido, pe.estado, pe.fecha_creacion, pe.fecha_compra, pe.metodo_pago,
                               pe.pais_envio, pe.ciudad_envio, pe.barrio_envio, pe.direccion_envio,
@@ -415,7 +436,7 @@ $router->register('admin_pedidos', function () use ($v, $in) {
                               WHERE pe.estado <> 'CARRITO'
                               ORDER BY pe.fecha_creacion DESC, pe.id_pedido DESC")]);
 });
-$router->register('cambiar_estado_pedido', function () use ($v, $in) {
+$router->register('cambiar_estado_pedido', function () use ($v) {
         // flujo: PENDIENTE → PAGADO → ENVIADO → ENTREGADO; cancelar devuelve el stock
             needAdmin();
             $id = (int)$v('id_pedido');
@@ -437,8 +458,12 @@ $router->register('cambiar_estado_pedido', function () use ($v, $in) {
 });
 
 /* ----- Personalización de la tienda ----- */
-$router->register('tienda_admin', fn() => $storeController->getAdmin());
-$router->register('guardar_tienda', fn() => $storeController->save($in));
+$router->register('tienda_admin', function () use ($storeController) {
+            $storeController->getAdmin();
+});
+$router->register('guardar_tienda', function () use ($storeController, $in) {
+            $storeController->save($in);
+});
 $router->register('listar_usuarios', [UserAdminController::class, 'listar']);
 $router->register('cambiar_rol', [UserAdminController::class, 'cambiarRol']);
 $router->register('eliminar_usuario', [UserAdminController::class, 'eliminar']);
@@ -453,34 +478,40 @@ $router->register('cambiar_password', [ProfileController::class, 'cambiarPasswor
 
 /* ---------- Restaurar elementos dados de baja ---------- */
 $router->register('listar_eliminados', function () use ($v, $productAdminController, $categoryAdminController) {
+            needAdmin();
             switch ($v('tipo')) {
                 case 'producto':
                     $productAdminController->listDeleted();
+                    break;
                 case 'categoria':
                     $categoryAdminController->listDeleted();
+                    break;
                 case 'usuario':
-                    needAdmin();
                     Response::json(['data' => UserAdminController::listarEliminados()]);
+                default:
+                    Response::error('Tipo no válido');
             }
-            Response::error('Tipo no válido');
 });
 $router->register('restaurar', function () use ($v, $productAdminController, $categoryAdminController) {
+            needAdmin();
             $rid = (int)$v('id');
             switch ($v('tipo')) {
                 case 'producto':
                     $productAdminController->restore($rid);
+                    break;
                 case 'categoria':
                     $categoryAdminController->restore($rid);
+                    break;
                 case 'usuario':
-                    needAdmin();
                     UserAdminController::restaurar($rid);
                     Response::json();
+                default:
+                    Response::error('Tipo no válido');
             }
-            Response::error('Tipo no válido');
 });
 
 /* ---------- Subida de imágenes (administrador) ---------- */
-$router->register('subir_imagen', function () use ($v, $in) {
+$router->register('subir_imagen', function () use ($v) {
             needAdmin();
             $f = $_FILES['archivo'] ?? null;
             $destino = $v('destino', 'logo');
@@ -499,7 +530,9 @@ $router->register('subir_imagen', function () use ($v, $in) {
 });
 
 /* ---------- Público: detalle de un producto ---------- */
-$router->register('detalle_producto', fn() => $catalogController->getProductDetail((int)$v('id_producto')));
+$router->register('detalle_producto', function () use ($catalogController, $v) {
+            $catalogController->getProductDetail((int)$v('id_producto'));
+});
 
 try {
     $router->dispatch($a, $in);

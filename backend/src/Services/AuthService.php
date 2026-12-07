@@ -189,7 +189,7 @@ class AuthService
                     $urlBase = $scheme . '://' . $host . $portPart . rtrim($path, '/');
                 }
 
-                $url = $urlBase . '/recuperar_contraseña.php?token=' . rawurlencode($generated['token']);
+                $url = $urlBase . '/recuperar_contrasena.php?token=' . rawurlencode($generated['token']);
                 if (!enviarRecuperacionPassword($correo, (string) $cuenta['nombre'], $url)) {
                     User::markRecoveryTokenUsedByHash($generated['hash']);
                 }

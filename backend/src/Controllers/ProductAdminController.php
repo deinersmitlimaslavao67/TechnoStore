@@ -32,7 +32,7 @@ class ProductAdminController
         try {
             $this->products->create($input);
         } catch (InvalidArgumentException | RuntimeException $e) {
-            Response::error($e->getMessage(), $e->getCode() ?: 400);
+            Response::error($e->getMessage(), (int)$e->getCode() ?: 400);
         }
         Response::json();
     }
@@ -43,7 +43,7 @@ class ProductAdminController
         try {
             $this->products->update((int)($input['id_producto'] ?? 0), $input);
         } catch (InvalidArgumentException | RuntimeException $e) {
-            Response::error($e->getMessage(), $e->getCode() ?: 400);
+            Response::error($e->getMessage(), (int)$e->getCode() ?: 400);
         }
         Response::json();
     }
@@ -74,7 +74,7 @@ class ProductAdminController
         try {
             $this->products->restore($productId);
         } catch (RuntimeException $e) {
-            Response::error($e->getMessage(), $e->getCode() ?: 400);
+            Response::error($e->getMessage(), (int)$e->getCode() ?: 400);
         }
         Response::json();
     }
