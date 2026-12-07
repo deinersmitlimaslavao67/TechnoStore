@@ -4,6 +4,13 @@ session_start();
 header('Content-Type: application/json; charset=utf-8');
 require __DIR__ . '/../config/config.php';
 require __DIR__ . '/../services/mailer.php';   // notificaciones por correo
+require_once __DIR__ . '/../Models/Product.php';
+require_once __DIR__ . '/../Models/Category.php';
+require_once __DIR__ . '/../Models/StoreSettings.php';
+require_once __DIR__ . '/../Controllers/CatalogController.php';
+require_once __DIR__ . '/../Controllers/ProductAdminController.php';
+require_once __DIR__ . '/../Controllers/CategoryAdminController.php';
+require_once __DIR__ . '/../Controllers/StoreController.php';
 
 function out(array $d = [])
 {
@@ -259,15 +266,6 @@ $in = $_POST + $_GET;
 $a  = $in['action'] ?? '';
 $v  = fn(string $k, $d = '') => isset($in[$k]) ? trim((string)$in[$k]) : $d;
 
-// Ruta de imagen segura: relativa (img/logo.png) o URL http(s), sin comillas, paréntesis ni espacios
-function urlSegura(string $s): bool
-{
-    return mb_strlen($s) <= 255 && (
-        preg_match('#^https?://[^\s"\'()<>\\\\]+$#i', $s) === 1 ||
-        preg_match('#^(?!/)[A-Za-z0-9_\-./%]+$#', $s) === 1
-    );
-}
-
 function me()
 {
     return $_SESSION['user'] ?? null;
@@ -287,41 +285,29 @@ function needAdmin()
 
 migrar();
 
+$productModel = new Product($db);
+$categoryModel = new Category($db);
+$storeModel = new StoreSettings($db);
+$catalogController = new CatalogController($productModel, $categoryModel);
+$productAdminController = new ProductAdminController($productModel);
+$categoryAdminController = new CategoryAdminController($categoryModel);
+$storeController = new StoreController($storeModel);
+
 try {
     switch ($a) {
         /* ---------- Público ---------- */
         case 'obtener_tienda':
-            out(['data' => q('SELECT nombre_tienda, descripcion_tienda, logo_url, banner_url, color_primario, color_secundario,
-                                                         correo_contacto, telefono_contacto
-                                                  FROM personalizacion_tienda ORDER BY id_personalizacion DESC LIMIT 1')[0] ?? null]);
+            $storeController->getPublic();
         case 'listar_catalogo':
-            out(['data' => q("SELECT p.id_producto, p.nombre, p.marca, c.nombre AS categoria,
-                                     p.precio, p.stock, p.imagen_url, p.destacado
-                              FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria
-                              WHERE p.activo = TRUE AND c.activa = TRUE
-                              ORDER BY p.destacado DESC, c.nombre, p.nombre")]);
+            $catalogController->listCatalog();
         case 'obtener_vista_catalogo':
-            out(['data' => q("SELECT p.id_producto, p.nombre, p.marca, p.descripcion, p.especificaciones,
-                                     p.precio, p.stock, p.imagen_url, p.destacado,
-                                     c.id_categoria, c.nombre AS categoria
-                              FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria
-                              WHERE p.activo = TRUE AND c.activa = TRUE
-                              ORDER BY c.nombre, p.nombre")]);
+            $catalogController->getCatalogView();
         case 'obtener_destacados':
-            out(['data' => q("SELECT p.id_producto, p.nombre, p.marca, p.precio, p.imagen_url, c.nombre AS categoria
-                              FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria
-                              WHERE p.activo = TRUE AND c.activa = TRUE AND p.destacado = TRUE
-                              ORDER BY c.nombre, p.nombre")]);
+            $catalogController->getFeatured();
         case 'buscar_productos':
-            $busqueda = '%' . $v('q') . '%';
-            out(['data' => q("SELECT p.id_producto, p.nombre, p.marca, c.nombre AS categoria,
-                                     p.precio, p.stock, p.imagen_url, p.destacado
-                              FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria
-                              WHERE p.activo = TRUE AND c.activa = TRUE
-                                AND (p.nombre LIKE ? OR p.marca LIKE ?)
-                              ORDER BY p.nombre", [$busqueda, $busqueda])]);
+            $catalogController->searchProducts($v('q'));
         case 'listar_categorias':
-            out(['data' => q('CALL sp_listar_categorias()')]);
+            $catalogController->listCategories();
         case 'obtener_paises':
             out(['data' => countryNames()]);
         case 'obtener_ciudades':
@@ -615,56 +601,24 @@ try {
 
             /* ---------- Administrador ---------- */
         case 'admin_productos':
-            needAdmin();
-            out(['data' => q('CALL sp_admin_listar_productos()')]);
+            $productAdminController->listAdmin();
         case 'obtener_producto':
-            needAdmin();
-            out(['data' => q('CALL sp_obtener_producto(?)', [(int)$v('id_producto')])[0] ?? null]);
+            $productAdminController->getProduct((int)$v('id_producto'));
         case 'crear_producto':
+            $productAdminController->create($in);
         case 'actualizar_producto':
-            needAdmin();
-            if ($v('nombre') === '' || (float)$v('precio') < 0 || (int)$v('stock') < 0) fail('Revisa nombre, precio y stock');
-            if ($v('imagen_url') !== '' && !urlSegura($v('imagen_url'))) fail('La imagen debe ser una ruta como img/foto.jpg o una URL http(s) sin espacios');
-            $f = [
-                (int)$v('id_categoria'),
-                $v('nombre'),
-                $v('marca') ?: null,
-                $v('descripcion') ?: null,
-                $v('especificaciones') ?: null,
-                $v('precio', '0'),
-                (int)$v('stock'),
-                $v('imagen_url') ?: null,
-                $v('destacado') ? 1 : 0
-            ];
-            if ($a === 'crear_producto') {
-                q('CALL sp_crear_producto(?,?,?,?,?,?,?,?,?)', $f);
-            } else {
-                q('CALL sp_actualizar_producto(?,?,?,?,?,?,?,?,?,?)', array_merge([(int)$v('id_producto')], $f));
-            }
-            out();
+            $productAdminController->update($in);
         case 'eliminar_producto':
-            needAdmin();
-            q('CALL sp_eliminar_producto(?)', [(int)$v('id_producto')]);
-            out();
+            $productAdminController->delete((int)$v('id_producto'));
         case 'actualizar_stock':
-            needAdmin();
-            q('CALL sp_actualizar_stock(?,?)', [$v('nombre_producto'), (int)$v('nuevo_stock')]);
-            out();
+            $productAdminController->updateStock($v('nombre_producto'), (int)$v('nuevo_stock'));
 
         case 'crear_categoria':
-            needAdmin();
-            if ($v('nombre') === '') fail('El nombre es obligatorio');
-            q('CALL sp_crear_categoria(?,?)', [$v('nombre'), $v('descripcion') ?: null]);
-            out();
+            $categoryAdminController->create($in);
         case 'actualizar_categoria':
-            needAdmin();
-            if ($v('nombre') === '') fail('El nombre es obligatorio');
-            q('CALL sp_actualizar_categoria(?,?,?)', [(int)$v('id_categoria'), $v('nombre'), $v('descripcion') ?: null]);
-            out();
+            $categoryAdminController->update($in);
         case 'eliminar_categoria':
-            needAdmin();
-            q('CALL sp_eliminar_categoria(?)', [(int)$v('id_categoria')]);
-            out();
+            $categoryAdminController->delete((int)$v('id_categoria'));
 
             /* ----- Pedidos (administrador) ----- */
         case 'admin_pedidos':
@@ -699,28 +653,9 @@ try {
 
             /* ----- Personalización de la tienda ----- */
         case 'tienda_admin':
-            needAdmin();
-            out(['data' => q('SELECT * FROM personalizacion_tienda ORDER BY id_personalizacion DESC LIMIT 1')[0] ?? null]);
+            $storeController->getAdmin();
         case 'guardar_tienda':
-            $u = needAdmin();
-            $nom = $v('nombre_tienda');
-            $c1 = $v('color_primario');
-            $c2 = $v('color_secundario');
-            $mail = $v('correo_contacto');
-            $tel = $v('telefono_contacto');
-            $logo = $v('logo_url');
-            $ban = $v('banner_url');
-            if ($nom === '' || mb_strlen($nom) > 80) fail('El nombre de la tienda es obligatorio (máx. 80 caracteres)');
-            if (!preg_match('/^#[0-9a-fA-F]{6}$/', $c1) || !preg_match('/^#[0-9a-fA-F]{6}$/', $c2)) fail('Los colores deben tener formato #RRGGBB');
-            if ($mail !== '' && (!filter_var($mail, FILTER_VALIDATE_EMAIL) || mb_strlen($mail) > 120)) fail('Correo de contacto no válido');
-            if (mb_strlen($tel) > 20) fail('El teléfono de contacto es demasiado largo (máx. 20)');
-            foreach ([$logo, $ban] as $img)
-                if ($img !== '' && !urlSegura($img)) fail('Las imágenes deben ser una ruta como img/logo.png o una URL http(s) sin espacios');
-            $vals = [$nom, $logo ?: null, $c1, $c2, $ban ?: null, $v('descripcion_tienda') ?: null, $mail ?: null, $tel ?: null, $u['id_usuario']];
-            /* Cada guardado crea una personalización nueva (relación 1:N con USUARIO); la tienda aplica la más reciente */
-            q('INSERT INTO personalizacion_tienda (nombre_tienda, logo_url, color_primario, color_secundario, banner_url,
-                                descripcion_tienda, correo_contacto, telefono_contacto, id_usuario) VALUES (?,?,?,?,?,?,?,?,?)', $vals);
-            out();
+            $storeController->save($in);
 
         case 'listar_usuarios':
             needAdmin();
@@ -781,38 +716,27 @@ try {
             /* ---------- Restaurar elementos dados de baja ---------- */
         case 'listar_eliminados':
             needAdmin();
-            switch ($v('tipo')) {
-                case 'producto':
-                    out(['data' => q('SELECT p.id_producto, p.id_categoria, p.nombre, p.marca, c.nombre AS categoria, c.activa AS cat_activa, p.precio, p.stock, p.imagen_url
-                                                   FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria WHERE p.activo = FALSE ORDER BY p.nombre')]);
-                case 'categoria':
-                    out(['data' => q('SELECT id_categoria, nombre, descripcion FROM categoria WHERE activa = FALSE ORDER BY nombre')]);
-                case 'usuario':
-                    out(['data' => q('SELECT id_usuario, nombre, apellido, correo, telefono, rol FROM usuario WHERE activo = FALSE ORDER BY nombre')]);
-            }
-            fail('Tipo no válido');
+            match ($v('tipo')) {
+                'producto' => $productAdminController->listDeleted(),
+                'categoria' => $categoryAdminController->listDeleted(),
+                'usuario' => out(['data' => q('SELECT id_usuario, nombre, apellido, correo, telefono, rol FROM usuario WHERE activo = FALSE ORDER BY nombre')]),
+                default => fail('Tipo no válido'),
+            };
         case 'restaurar':
             needAdmin();
             $rid = (int)$v('id');
-            switch ($v('tipo')) {
-                case 'producto':
-                    $r = q('SELECT c.activa FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria WHERE p.id_producto = ? AND p.activo = FALSE', [$rid])[0] ?? null;
-                    if (!$r) fail('Producto no encontrado entre los eliminados', 404);
-                    if (!(int)$r['activa']) fail('Primero restaura la categoría de este producto');
-                    q('UPDATE producto SET activo = TRUE WHERE id_producto = ?', [$rid]);
-                    break;
-                case 'categoria':
-                    if (!q('SELECT 1 FROM categoria WHERE id_categoria = ? AND activa = FALSE', [$rid])) fail('Categoría no encontrada entre las eliminadas', 404);
-                    q('UPDATE categoria SET activa = TRUE WHERE id_categoria = ?', [$rid]);
-                    break;
-                case 'usuario':
-                    if (!q('SELECT 1 FROM usuario WHERE id_usuario = ? AND activo = FALSE', [$rid])) fail('Usuario no encontrado entre los eliminados', 404);
+            match ($v('tipo')) {
+                'producto' => $productAdminController->restore($rid),
+                'categoria' => $categoryAdminController->restore($rid),
+                'usuario' => (function () use ($rid) {
+                    if (!q('SELECT 1 FROM usuario WHERE id_usuario = ? AND activo = FALSE', [$rid])) {
+                        fail('Usuario no encontrado entre los eliminados', 404);
+                    }
                     q('UPDATE usuario SET activo = TRUE WHERE id_usuario = ?', [$rid]);
-                    break;
-                default:
-                    fail('Tipo no válido');
-            }
-            out();
+                    out();
+                })(),
+                default => fail('Tipo no válido'),
+            };
 
             /* ---------- Subida de imágenes (administrador) ---------- */
         case 'subir_imagen':
@@ -834,13 +758,7 @@ try {
 
             /* ---------- Público: detalle de un producto ---------- */
         case 'detalle_producto':
-            $r = q("SELECT p.id_producto, p.nombre, p.marca, p.descripcion, p.especificaciones,
-                            p.precio, p.stock, p.imagen_url, p.destacado,
-                            c.id_categoria, c.nombre AS categoria
-                     FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria
-                     WHERE p.id_producto = ? AND p.activo = TRUE AND c.activa = TRUE",
-                    [(int)$v('id_producto')])[0] ?? null;
-            $r ? out(['data' => $r]) : fail('Este producto ya no está disponible', 404);
+            $catalogController->getProductDetail((int)$v('id_producto'));
 
         default:
             fail('Acción no válida', 404);
