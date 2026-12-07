@@ -6,9 +6,16 @@ require __DIR__ . '/../config/config.php';
 require __DIR__ . '/../services/mailer.php';   // notificaciones por correo
 
 use App\Controllers\AuthController;
+use App\Controllers\CatalogController;
+use App\Controllers\CategoryAdminController;
+use App\Controllers\ProductAdminController;
+use App\Controllers\StoreController;
 use App\Core\Database;
 use App\Core\Response;
 use App\Core\Router;
+use App\Models\Category;
+use App\Models\Product;
+use App\Models\StoreSettings;
 use App\Services\AuthService;
 
 // Ejecuta una consulta/CALL y devuelve las filas (o [] si no hay resultado)
@@ -278,46 +285,23 @@ function needAdmin()
 
 migrar();
 
+$productModel = new Product($db);
+$categoryModel = new Category($db);
+$storeSettingsModel = new StoreSettings($db);
+
+$catalogController = new CatalogController($productModel, $categoryModel);
+$productAdminController = new ProductAdminController($productModel);
+$categoryAdminController = new CategoryAdminController($categoryModel);
+$storeController = new StoreController($storeSettingsModel);
+
 $router = new Router();
 
-$router->register('obtener_tienda', function () use ($v, $in) {
-            Response::json(['data' => q('SELECT nombre_tienda, descripcion_tienda, logo_url, banner_url, color_primario, color_secundario,
-                                                         correo_contacto, telefono_contacto
-                                                  FROM personalizacion_tienda ORDER BY id_personalizacion DESC LIMIT 1')[0] ?? null]);
-});
-$router->register('listar_catalogo', function () use ($v, $in) {
-            Response::json(['data' => q("SELECT p.id_producto, p.nombre, p.marca, c.nombre AS categoria,
-                                     p.precio, p.stock, p.imagen_url, p.destacado
-                              FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria
-                              WHERE p.activo = TRUE AND c.activa = TRUE
-                              ORDER BY p.destacado DESC, c.nombre, p.nombre")]);
-});
-$router->register('obtener_vista_catalogo', function () use ($v, $in) {
-            Response::json(['data' => q("SELECT p.id_producto, p.nombre, p.marca, p.descripcion, p.especificaciones,
-                                     p.precio, p.stock, p.imagen_url, p.destacado,
-                                     c.id_categoria, c.nombre AS categoria
-                              FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria
-                              WHERE p.activo = TRUE AND c.activa = TRUE
-                              ORDER BY c.nombre, p.nombre")]);
-});
-$router->register('obtener_destacados', function () use ($v, $in) {
-            Response::json(['data' => q("SELECT p.id_producto, p.nombre, p.marca, p.precio, p.imagen_url, c.nombre AS categoria
-                              FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria
-                              WHERE p.activo = TRUE AND c.activa = TRUE AND p.destacado = TRUE
-                              ORDER BY c.nombre, p.nombre")]);
-});
-$router->register('buscar_productos', function () use ($v, $in) {
-            $busqueda = '%' . $v('q') . '%';
-            Response::json(['data' => q("SELECT p.id_producto, p.nombre, p.marca, c.nombre AS categoria,
-                                     p.precio, p.stock, p.imagen_url, p.destacado
-                              FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria
-                              WHERE p.activo = TRUE AND c.activa = TRUE
-                                AND (p.nombre LIKE ? OR p.marca LIKE ?)
-                              ORDER BY p.nombre", [$busqueda, $busqueda])]);
-});
-$router->register('listar_categorias', function () use ($v, $in) {
-            Response::json(['data' => q('CALL sp_listar_categorias()')]);
-});
+$router->register('obtener_tienda', fn() => $storeController->getPublic());
+$router->register('listar_catalogo', fn() => $catalogController->listCatalog());
+$router->register('obtener_vista_catalogo', fn() => $catalogController->getCatalogView());
+$router->register('obtener_destacados', fn() => $catalogController->getFeatured());
+$router->register('buscar_productos', fn() => $catalogController->searchProducts($v('q')));
+$router->register('listar_categorias', fn() => $catalogController->listCategories());
 $router->register('obtener_paises', function () use ($v, $in) {
             Response::json(['data' => countryNames()]);
 });
@@ -507,65 +491,15 @@ $router->register('cancelar_pedido', function () use ($v, $in) {
 });
 
 /* ---------- Administrador ---------- */
-$router->register('admin_productos', function () use ($v, $in) {
-            needAdmin();
-            Response::json(['data' => q('CALL sp_admin_listar_productos()')]);
-});
-$router->register('obtener_producto', function () use ($v, $in) {
-            needAdmin();
-            Response::json(['data' => q('CALL sp_obtener_producto(?)', [(int)$v('id_producto')])[0] ?? null]);
-});
-$guardarProducto = function () use ($v, $a) {
-            needAdmin();
-            if ($v('nombre') === '' || (float)$v('precio') < 0 || (int)$v('stock') < 0) Response::error('Revisa nombre, precio y stock');
-            if ($v('imagen_url') !== '' && !urlSegura($v('imagen_url'))) Response::error('La imagen debe ser una ruta como img/foto.jpg o una URL http(s) sin espacios');
-            $f = [
-                (int)$v('id_categoria'),
-                $v('nombre'),
-                $v('marca') ?: null,
-                $v('descripcion') ?: null,
-                $v('especificaciones') ?: null,
-                $v('precio', '0'),
-                (int)$v('stock'),
-                $v('imagen_url') ?: null,
-                $v('destacado') ? 1 : 0
-            ];
-            if ($a === 'crear_producto') {
-                q('CALL sp_crear_producto(?,?,?,?,?,?,?,?,?)', $f);
-            } else {
-                q('CALL sp_actualizar_producto(?,?,?,?,?,?,?,?,?,?)', array_merge([(int)$v('id_producto')], $f));
-            }
-            Response::json();
-};
-$router->register('crear_producto', $guardarProducto);
-$router->register('actualizar_producto', $guardarProducto);
-$router->register('eliminar_producto', function () use ($v, $in) {
-            needAdmin();
-            q('CALL sp_eliminar_producto(?)', [(int)$v('id_producto')]);
-            Response::json();
-});
-$router->register('actualizar_stock', function () use ($v, $in) {
-            needAdmin();
-            q('CALL sp_actualizar_stock(?,?)', [$v('nombre_producto'), (int)$v('nuevo_stock')]);
-            Response::json();
-});
-$router->register('crear_categoria', function () use ($v, $in) {
-            needAdmin();
-            if ($v('nombre') === '') Response::error('El nombre es obligatorio');
-            q('CALL sp_crear_categoria(?,?)', [$v('nombre'), $v('descripcion') ?: null]);
-            Response::json();
-});
-$router->register('actualizar_categoria', function () use ($v, $in) {
-            needAdmin();
-            if ($v('nombre') === '') Response::error('El nombre es obligatorio');
-            q('CALL sp_actualizar_categoria(?,?,?)', [(int)$v('id_categoria'), $v('nombre'), $v('descripcion') ?: null]);
-            Response::json();
-});
-$router->register('eliminar_categoria', function () use ($v, $in) {
-            needAdmin();
-            q('CALL sp_eliminar_categoria(?)', [(int)$v('id_categoria')]);
-            Response::json();
-});
+$router->register('admin_productos', fn() => $productAdminController->listAdmin());
+$router->register('obtener_producto', fn() => $productAdminController->getProduct((int)$v('id_producto')));
+$router->register('crear_producto', fn() => $productAdminController->create($in));
+$router->register('actualizar_producto', fn() => $productAdminController->update($in));
+$router->register('eliminar_producto', fn() => $productAdminController->delete((int)$v('id_producto')));
+$router->register('actualizar_stock', fn() => $productAdminController->updateStock($v('nombre_producto'), (int)$v('nuevo_stock')));
+$router->register('crear_categoria', fn() => $categoryAdminController->create($in));
+$router->register('actualizar_categoria', fn() => $categoryAdminController->update($in));
+$router->register('eliminar_categoria', fn() => $categoryAdminController->delete((int)$v('id_categoria')));
 
 /* ----- Pedidos (administrador) ----- */
 $router->register('admin_pedidos', function () use ($v, $in) {
@@ -602,31 +536,8 @@ $router->register('cambiar_estado_pedido', function () use ($v, $in) {
 });
 
 /* ----- Personalización de la tienda ----- */
-$router->register('tienda_admin', function () use ($v, $in) {
-            needAdmin();
-            Response::json(['data' => q('SELECT * FROM personalizacion_tienda ORDER BY id_personalizacion DESC LIMIT 1')[0] ?? null]);
-});
-$router->register('guardar_tienda', function () use ($v, $in) {
-            $u = needAdmin();
-            $nom = $v('nombre_tienda');
-            $c1 = $v('color_primario');
-            $c2 = $v('color_secundario');
-            $mail = $v('correo_contacto');
-            $tel = $v('telefono_contacto');
-            $logo = $v('logo_url');
-            $ban = $v('banner_url');
-            if ($nom === '' || mb_strlen($nom) > 80) Response::error('El nombre de la tienda es obligatorio (máx. 80 caracteres)');
-            if (!preg_match('/^#[0-9a-fA-F]{6}$/', $c1) || !preg_match('/^#[0-9a-fA-F]{6}$/', $c2)) Response::error('Los colores deben tener formato #RRGGBB');
-            if ($mail !== '' && (!filter_var($mail, FILTER_VALIDATE_EMAIL) || mb_strlen($mail) > 120)) Response::error('Correo de contacto no válido');
-            if (mb_strlen($tel) > 20) Response::error('El teléfono de contacto es demasiado largo (máx. 20)');
-            foreach ([$logo, $ban] as $img)
-                if ($img !== '' && !urlSegura($img)) Response::error('Las imágenes deben ser una ruta como img/logo.png o una URL http(s) sin espacios');
-            $vals = [$nom, $logo ?: null, $c1, $c2, $ban ?: null, $v('descripcion_tienda') ?: null, $mail ?: null, $tel ?: null, $u['id_usuario']];
-            /* Cada guardado crea una personalización nueva (relación 1:N con USUARIO); la tienda aplica la más reciente */
-            q('INSERT INTO personalizacion_tienda (nombre_tienda, logo_url, color_primario, color_secundario, banner_url,
-                                descripcion_tienda, correo_contacto, telefono_contacto, id_usuario) VALUES (?,?,?,?,?,?,?,?,?)', $vals);
-            Response::json();
-});
+$router->register('tienda_admin', fn() => $storeController->getAdmin());
+$router->register('guardar_tienda', fn() => $storeController->save($in));
 $router->register('listar_usuarios', function () use ($v, $in) {
             needAdmin();
             Response::json(['data' => q('SELECT id_usuario, nombre, apellido, correo, telefono, pais, ciudad, barrio, direccion, rol FROM usuario WHERE activo = TRUE ORDER BY fecha_registro DESC, id_usuario DESC')]);
@@ -691,41 +602,32 @@ $router->register('cambiar_password', function () use ($v, $in) {
 });
 
 /* ---------- Restaurar elementos dados de baja ---------- */
-$router->register('listar_eliminados', function () use ($v, $in) {
-            needAdmin();
+$router->register('listar_eliminados', function () use ($v, $productAdminController, $categoryAdminController) {
             switch ($v('tipo')) {
                 case 'producto':
-                    Response::json(['data' => q('SELECT p.id_producto, p.id_categoria, p.nombre, p.marca, c.nombre AS categoria, c.activa AS cat_activa, p.precio, p.stock, p.imagen_url
-                                                   FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria WHERE p.activo = FALSE ORDER BY p.nombre')]);
+                    $productAdminController->listDeleted();
                 case 'categoria':
-                    Response::json(['data' => q('SELECT id_categoria, nombre, descripcion FROM categoria WHERE activa = FALSE ORDER BY nombre')]);
+                    $categoryAdminController->listDeleted();
                 case 'usuario':
+                    needAdmin();
                     Response::json(['data' => q('SELECT id_usuario, nombre, apellido, correo, telefono, rol FROM usuario WHERE activo = FALSE ORDER BY nombre')]);
             }
             Response::error('Tipo no válido');
 });
-$router->register('restaurar', function () use ($v, $in) {
-            needAdmin();
+$router->register('restaurar', function () use ($v, $productAdminController, $categoryAdminController) {
             $rid = (int)$v('id');
             switch ($v('tipo')) {
                 case 'producto':
-                    $r = q('SELECT c.activa FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria WHERE p.id_producto = ? AND p.activo = FALSE', [$rid])[0] ?? null;
-                    if (!$r) Response::error('Producto no encontrado entre los eliminados', 404);
-                    if (!(int)$r['activa']) Response::error('Primero restaura la categoría de este producto');
-                    q('UPDATE producto SET activo = TRUE WHERE id_producto = ?', [$rid]);
-                    break;
+                    $productAdminController->restore($rid);
                 case 'categoria':
-                    if (!q('SELECT 1 FROM categoria WHERE id_categoria = ? AND activa = FALSE', [$rid])) Response::error('Categoría no encontrada entre las eliminadas', 404);
-                    q('UPDATE categoria SET activa = TRUE WHERE id_categoria = ?', [$rid]);
-                    break;
+                    $categoryAdminController->restore($rid);
                 case 'usuario':
+                    needAdmin();
                     if (!q('SELECT 1 FROM usuario WHERE id_usuario = ? AND activo = FALSE', [$rid])) Response::error('Usuario no encontrado entre los eliminados', 404);
                     q('UPDATE usuario SET activo = TRUE WHERE id_usuario = ?', [$rid]);
-                    break;
-                default:
-                    Response::error('Tipo no válido');
+                    Response::json();
             }
-            Response::json();
+            Response::error('Tipo no válido');
 });
 
 /* ---------- Subida de imágenes (administrador) ---------- */
@@ -748,15 +650,7 @@ $router->register('subir_imagen', function () use ($v, $in) {
 });
 
 /* ---------- Público: detalle de un producto ---------- */
-$router->register('detalle_producto', function () use ($v, $in) {
-            $r = q("SELECT p.id_producto, p.nombre, p.marca, p.descripcion, p.especificaciones,
-                            p.precio, p.stock, p.imagen_url, p.destacado,
-                            c.id_categoria, c.nombre AS categoria
-                     FROM producto p JOIN categoria c ON c.id_categoria = p.id_categoria
-                     WHERE p.id_producto = ? AND p.activo = TRUE AND c.activa = TRUE",
-                    [(int)$v('id_producto')])[0] ?? null;
-            $r ? Response::json(['data' => $r]) : Response::error('Este producto ya no está disponible', 404);
-});
+$router->register('detalle_producto', fn() => $catalogController->getProductDetail((int)$v('id_producto')));
 
 try {
     $router->dispatch($a, $in);

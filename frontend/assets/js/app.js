@@ -18,12 +18,12 @@
             function paintDrawer() {
               const body = $('#dBody'),
                 foot = $('#dFoot');
-              if (!user) {
+              if (!authManager.isAuthenticated()) {
                 body.innerHTML = '<div class="empty">Inicia sesión para guardar productos en tu carrito.</div>';
                 foot.innerHTML = '<button class="btn full" id="dLogin">Iniciar sesión</button>';
                 $('#dLogin').onclick = () => {
                   closeDrawer();
-                  openAuth();
+                  authManager.open();
                 };
                 return;
               }
@@ -232,7 +232,7 @@
             (async () => {
                 Loader.start('Cargando tienda…', 0);
                 try {
-                  await syncSession();
+                  await authManager.syncSession();
                   loadStore();
                   await loadCats();
                   await loadList('listar_catalogo');

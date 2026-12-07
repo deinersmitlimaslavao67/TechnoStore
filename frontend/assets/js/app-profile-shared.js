@@ -1,67 +1,123 @@
-            /* ---------- Mi perfil ---------- */
-            async function loadProfile() {
-              const r = await api('perfil_obtener');
-              if (!(r.success && r.data)) return toast(r.error || 'No se pudo cargar tu perfil', true);
-              const d = r.data;
-              $('#mpMail').value = d.correo || '';
-              $('#mpNom').value = d.nombre || '';
-              $('#mpApe').value = d.apellido || '';
-              $('#mpTel').value = d.telefono || '';
-              $('#mpPais').value = d.pais || '';
-              $('#mpCiudad').value = d.ciudad || '';
-              $('#mpBarrio').value = d.barrio || '';
-              $('#mpDir').value = d.direccion || '';
-              $('#mpAct').value = $('#mpNew').value = $('#mpNew2').value = '';
-            }
-            $('#fPerfil').onsubmit = async e => {
-              e.preventDefault();
-              const nom = $('#mpNom'), ape = $('#mpApe'), tel = $('#mpTel');
-              const telVal = tel.value.trim();
-              const ok = validateFieldList([
-                [nom, nom.value.trim().length > 0, 'Ingresa tu nombre.'],
-                [ape, ape.value.trim().length > 0, 'Ingresa tu apellido.'],
-                [tel, !telVal || /^[+\d\s()-]{7,20}$/.test(telVal), 'Ingresa un teléfono válido (7 a 20 dígitos).']
-              ]);
-              if (!ok) return;
-              const r = await api('perfil_actualizar', {
-                nombre: nom.value.trim(),
-                apellido: ape.value.trim(),
-                telefono: telVal,
-                pais: $('#mpPais').value.trim(),
-                ciudad: $('#mpCiudad').value.trim(),
-                barrio: $('#mpBarrio').value.trim(),
-                direccion: $('#mpDir').value.trim()
-              }, true);
-              if (!r.success) return toast(r.error || 'No se pudo guardar', true);
-              user = r.user;
-              localStorage.setItem('currentUser', JSON.stringify(user));
-              paintUser();
-              cartAddress = {
-                pais: $('#mpPais').value.trim(),
-                ciudad: $('#mpCiudad').value.trim(),
-                barrio: $('#mpBarrio').value.trim(),
-                direccion: $('#mpDir').value.trim()
-              };
-              toast('Perfil actualizado');
-            };
-            $('#fPass').onsubmit = async e => {
-              e.preventDefault();
-              const pAct = $('#mpAct'), pNew = $('#mpNew'), pNew2 = $('#mpNew2');
-              const ok = validateFieldList([
-                [pAct, pAct.value.length > 0, 'Ingresa tu contraseña actual.'],
-                [pNew, pNew.value.length >= 6, 'La nueva contraseña debe tener al menos 6 caracteres.'],
-                [pNew2, pNew2.value === pNew.value && pNew2.value.length > 0, 'Las contraseñas nuevas no coinciden.']
-              ]);
-              if (!ok) return;
-              const r = await api('cambiar_password', {
-                password_actual: pAct.value,
-                password_nueva: pNew.value
-              }, true);
-              if (!r.success) return toast(r.error || 'No se pudo cambiar la contraseña', true);
-              pAct.value = pNew.value = pNew2.value = '';
-              clearFormErrors($('#fPass'));
-              toast('Contraseña actualizada');
-            };
+class ProfileManager {
+  /**
+   * Gestiona la carga, edición de datos personales y cambio de contraseña del perfil de usuario.
+   */
+  #profile = null;
+  #apiClient;
+  #authManager;
+  #toast;
+  #onAddressUpdate;
+
+  constructor({ apiClient, authManager, toast, onAddressUpdate = null } = {}) {
+    this.#apiClient = apiClient;
+    this.#authManager = authManager;
+    this.#toast = toast;
+    this.#onAddressUpdate = onAddressUpdate;
+    this.#bindEvents();
+  }
+
+  get profile() {
+    return this.#profile ? { ...this.#profile } : null;
+  }
+
+  #bindEvents() {
+    const profileForm = $('#fPerfil');
+    if (profileForm) {
+      profileForm.onsubmit = event => {
+        event.preventDefault();
+        this.updateProfile();
+      };
+    }
+
+    const passForm = $('#fPass');
+    if (passForm) {
+      passForm.onsubmit = event => {
+        event.preventDefault();
+        this.changePassword();
+      };
+    }
+  }
+
+  async loadProfile() {
+    const result = await this.#apiClient.get('perfil_obtener');
+    if (!(result.success && result.data)) {
+      return this.#toast.show(result.error || 'No se pudo cargar tu perfil', true);
+    }
+    this.#profile = result.data;
+    const profile = this.#profile;
+    $('#mpMail').value = profile.correo || '';
+    $('#mpNom').value = profile.nombre || '';
+    $('#mpApe').value = profile.apellido || '';
+    $('#mpTel').value = profile.telefono || '';
+    $('#mpPais').value = profile.pais || '';
+    $('#mpCiudad').value = profile.ciudad || '';
+    $('#mpBarrio').value = profile.barrio || '';
+    $('#mpDir').value = profile.direccion || '';
+    $('#mpAct').value = $('#mpNew').value = $('#mpNew2').value = '';
+    clearFormErrors($('#fPerfil'));
+    clearFormErrors($('#fPass'));
+  }
+
+  async updateProfile() {
+    const name = $('#mpNom'), surname = $('#mpApe'), phone = $('#mpTel');
+    const phoneValue = phone.value.trim();
+    const valid = validateFieldList([
+      [name, name.value.trim().length > 0, 'Ingresa tu nombre.'],
+      [surname, surname.value.trim().length > 0, 'Ingresa tu apellido.'],
+      [phone, !phoneValue || /^[+\d\s()-]{7,20}$/.test(phoneValue), 'Ingresa un teléfono válido (7 a 20 dígitos).']
+    ]);
+    if (!valid) return;
+    const address = {
+      pais: $('#mpPais').value.trim(),
+      ciudad: $('#mpCiudad').value.trim(),
+      barrio: $('#mpBarrio').value.trim(),
+      direccion: $('#mpDir').value.trim()
+    };
+    const result = await this.#apiClient.post('perfil_actualizar', {
+      nombre: name.value.trim(),
+      apellido: surname.value.trim(),
+      telefono: phoneValue,
+      ...address
+    });
+    if (!result.success) return this.#toast.show(result.error || 'No se pudo guardar', true);
+    this.#authManager.setUser(result.user);
+    this.#profile = { ...this.#profile, ...address };
+    this.#onAddressUpdate?.(address);
+    this.#toast.show('Perfil actualizado');
+  }
+
+  async changePassword() {
+    const current = $('#mpAct'), next = $('#mpNew'), confirmation = $('#mpNew2');
+    const valid = validateFieldList([
+      [current, current.value.length > 0, 'Ingresa tu contraseña actual.'],
+      [next, next.value.length >= 6, 'La nueva contraseña debe tener al menos 6 caracteres.'],
+      [confirmation, confirmation.value === next.value && confirmation.value.length > 0, 'Las contraseñas nuevas no coinciden.']
+    ]);
+    if (!valid) return;
+    const result = await this.#apiClient.post('cambiar_password', {
+      password_actual: current.value,
+      password_nueva: next.value
+    });
+    if (!result.success) return this.#toast.show(result.error || 'No se pudo cambiar la contraseña', true);
+    current.value = next.value = confirmation.value = '';
+    clearFormErrors($('#fPass'));
+    this.#toast.show('Contraseña actualizada');
+  }
+}
+
+const profileManager = new ProfileManager({
+  apiClient,
+  authManager,
+  toast: toastManager,
+  onAddressUpdate: address => {
+    if (typeof setCartAddress === 'function') setCartAddress(address);
+  }
+});
+
+Object.assign(window.TechnoStore, {
+  ProfileManager,
+  profileManager
+});
 
             /* ---------- Detalle de producto (público) ---------- */
             async function showProduct(id) {
@@ -191,7 +247,7 @@
               b.disabled = true;
               b.textContent = 'Generando…';
               try {
-                const res = await fetch('backend/endpoints/reporte.php?tipo=' + encodeURIComponent(b.dataset.rep));
+                const res = await apiClient.fetchResource('backend/endpoints/reporte.php?tipo=' + encodeURIComponent(b.dataset.rep));
                 if ((res.headers.get('Content-Type') || '').includes('application/json')) { // el servidor respondió un error
                   const r = await res.json();
                   return toast(r.error || 'No se pudo generar el reporte', true);
