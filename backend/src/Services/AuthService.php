@@ -190,7 +190,7 @@ class AuthService
                 }
 
                 $url = $urlBase . '/recuperar_contrasena.php?token=' . rawurlencode($generated['token']);
-                if (!enviarRecuperacionPassword($correo, (string) $cuenta['nombre'], $url)) {
+                if (!MailerService::sendPasswordRecovery($correo, (string) $cuenta['nombre'], $url)) {
                     User::markRecoveryTokenUsedByHash($generated['hash']);
                 }
             }
@@ -238,7 +238,7 @@ class AuthService
             User::replacePasswordResetToken($userId, $generated['hash']);
 
             $url = APP_URL . '/reset-password.php?token=' . rawurlencode($generated['token']);
-            if (!enviarRestablecimientoContrasena($correo, (string) $cuenta['nombre'], $url)) {
+            if (!MailerService::sendPasswordReset($correo, (string) $cuenta['nombre'], $url)) {
                 User::deletePasswordResetTokenByHash($generated['hash']);
             }
         }

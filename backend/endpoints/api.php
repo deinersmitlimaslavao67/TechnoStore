@@ -3,7 +3,6 @@
 session_start();
 header('Content-Type: application/json; charset=utf-8');
 require __DIR__ . '/../config/config.php';
-require __DIR__ . '/../services/mailer.php';   // notificaciones por correo
 
 use App\Controllers\AuthController;
 use App\Controllers\CartController;
@@ -24,7 +23,9 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\StoreSettings;
 use App\Services\AuthService;
+use App\Services\GeoService;
 use App\Services\OrderService;
+use App\Services\UploadService;
 use App\Services\WalletService;
 
 // Ejecuta una consulta/CALL y devuelve las filas (o [] si no hay resultado)
@@ -43,33 +44,6 @@ if (!($db instanceof PDO)) {
     Response::error('No se pudo conectar a MySQL. Verifica DB_HOST, DB_PORT, DB_NAME, DB_USER y DB_PASS.', 500);
 }
 
-function geoJson(string $url, ?array $payload = null): array
-{
-    $options = [
-        'http' => [
-            'method' => $payload === null ? 'GET' : 'POST',
-            'header' => "Accept: application/json\r\nUser-Agent: TechnoStore/1.0\r\n" . ($payload === null ? '' : "Content-Type: application/json\r\n"),
-            'content' => $payload === null ? '' : json_encode($payload, JSON_UNESCAPED_UNICODE),
-            'timeout' => 12,
-            'ignore_errors' => true,
-        ],
-    ];
-    $json = @file_get_contents($url, false, stream_context_create($options));
-    $data = $json === false ? null : json_decode($json, true);
-    return is_array($data) ? $data : [];
-}
-
-function countryNames(): array
-{
-    $data = geoJson('https://restcountries.com/v3.1/all?fields=name');
-    $countries = [];
-    foreach ($data as $country) {
-        $name = $country['name']['common'] ?? '';
-        if ($name !== '') $countries[] = $name;
-    }
-    sort($countries, SORT_NATURAL | SORT_FLAG_CASE);
-    return array_values(array_unique($countries));
-}
 // Precio histórico: guarda en cada línea de pedido el precio con el que se compró.
 // Se aplica sola una vez por sesión; es idempotente (no hace falta ningún script).
 function migrar(): void
@@ -224,23 +198,10 @@ $router->register('listar_categorias', function () use ($catalogController) {
             $catalogController->listCategories();
 });
 $router->register('obtener_paises', function () {
-            Response::json(['data' => countryNames()]);
+            Response::json(['data' => GeoService::getCountries()]);
 });
 $router->register('obtener_ciudades', function () use ($v) {
-            $pais = $v('pais');
-            if ($pais === '') Response::error('Selecciona un país');
-            $query = $v('q');
-            if ($query === '') Response::json(['data' => []]);
-            $search = rawurlencode($query . ', ' . $pais);
-            $data = geoJson("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=12&addressdetails=1&featuretype=city&q=$search");
-            $cities = [];
-            foreach ($data as $place) {
-                $address = $place['address'] ?? [];
-                $city = $address['city'] ?? $address['town'] ?? $address['municipality'] ?? $address['village'] ?? '';
-                if ($city !== '' && stripos($place['display_name'] ?? '', $pais) !== false) $cities[] = $city;
-            }
-            sort($cities, SORT_NATURAL | SORT_FLAG_CASE);
-            Response::json(['data' => $cities]);
+            Response::json(['data' => GeoService::getCities($v('pais'), $v('q'))]);
 });
 $router->register('solicitar_recuperacion', [AuthController::class, 'solicitarRecuperacion']);
 $router->register('restablecer_password', [AuthController::class, 'restablecerPassword']);
@@ -378,20 +339,8 @@ $router->register('restaurar', function () use ($v, $productAdminController, $ca
 /* ---------- Subida de imágenes (administrador) ---------- */
 $router->register('subir_imagen', function () use ($v) {
             needAdmin();
-            $f = $_FILES['archivo'] ?? null;
-            $destino = $v('destino', 'logo');
-            if (!in_array($destino, ['logo', 'banner'], true)) Response::error('Destino de imagen no válido');
-            if (!$f || $f['error'] === UPLOAD_ERR_NO_FILE) Response::error('Elige una imagen');
-            if ($f['error'] === UPLOAD_ERR_INI_SIZE || $f['error'] === UPLOAD_ERR_FORM_SIZE || $f['size'] > 2 * 1024 * 1024) Response::error('La imagen supera el máximo de 2 MB');
-            if ($f['error'] !== UPLOAD_ERR_OK) Response::error('No se pudo subir el archivo');
-            $info = @getimagesize($f['tmp_name']);
-            $ext = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_GIF => 'gif', IMAGETYPE_WEBP => 'webp'][$info[2] ?? 0] ?? null;
-            if (!$ext) Response::error('Formato no válido: usa JPG, PNG, GIF o WEBP');
-            $dir = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . $destino;
-            if (!is_dir($dir) && !@mkdir($dir, 0755, true)) Response::error("No se pudo crear la carpeta $destino (revisa permisos)", 500);
-            $nombreArchivo = bin2hex(random_bytes(8)) . '.' . $ext;   // nombre aleatorio y extensión decidida por el servidor
-            if (!move_uploaded_file($f['tmp_name'], $dir . DIRECTORY_SEPARATOR . $nombreArchivo)) Response::error("No se pudo guardar la imagen (revisa permisos de $destino)", 500);
-            Response::json(['ruta' => "$destino/$nombreArchivo"]);
+            $ruta = UploadService::uploadImage($_FILES['archivo'] ?? null, $v('destino', 'logo'));
+            Response::json(['ruta' => $ruta]);
 });
 
 /* ---------- Público: detalle de un producto ---------- */
