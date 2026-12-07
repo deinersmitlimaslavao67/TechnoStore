@@ -225,6 +225,6 @@ class OrderService
 
     private function notifyOrder(int $orderId): bool
     {
-        return function_exists('notificarPedido') ? (bool) notificarPedido($orderId) : false;
+        return MailerService::notifyOrder($orderId);
     }
 }
