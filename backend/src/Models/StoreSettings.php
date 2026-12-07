@@ -4,7 +4,6 @@ namespace App\Models;
 
 use InvalidArgumentException;
 use PDO;
-use RuntimeException;
 
 class StoreSettings
 {

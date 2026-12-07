@@ -1,6 +1,7 @@
 <?php
 // Notificaciones por correo cuando cambia el estado de un pedido.
-// Usa PHPMailer (vendor/) y las funciones q() de api.php.
+// Usa PHPMailer (vendor/) y App\Core\Database.
+use App\Core\Database;
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception as MailException;
 
@@ -19,6 +20,17 @@ const MAIL_ESTADOS = [
 
 function h($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 function cop($n): string { return '$' . number_format((float)$n, 0, ',', '.'); }
+function mailerQuery(string $sql, array $params = []): array {
+    $pdo = Database::getConnection();
+    if (!($pdo instanceof PDO)) {
+        throw new RuntimeException('No hay conexión disponible con la base de datos.');
+    }
+    $st = $pdo->prepare($sql);
+    $st->execute($params);
+    $rows = $st->columnCount() ? $st->fetchAll() : [];
+    $st->closeCursor();
+    return $rows;
+}
 
 function configurarMailer(PHPMailer $m, string $senderName): void {
     $m->isSMTP();
@@ -84,15 +96,15 @@ function notificarPedido(int $idPedido): bool {
         return false;
     }
     try {
-        $p = q('SELECT pe.id_pedido, pe.estado, pe.metodo_pago, pe.pais_envio, pe.ciudad_envio, pe.barrio_envio, pe.direccion_envio, u.nombre, u.correo
+        $p = mailerQuery('SELECT pe.id_pedido, pe.estado, pe.metodo_pago, pe.pais_envio, pe.ciudad_envio, pe.barrio_envio, pe.direccion_envio, u.nombre, u.correo
                   FROM pedido pe JOIN usuario u ON u.id_usuario = pe.id_usuario
                  WHERE pe.id_pedido = ?', [$idPedido])[0] ?? null;
         if (!$p || !isset(MAIL_ESTADOS[$p['estado']]) || !filter_var($p['correo'], FILTER_VALIDATE_EMAIL)) return false;
 
-        $items = q('SELECT pr.nombre, d.cantidad, COALESCE(d.precio_unitario, pr.precio) AS precio
+        $items = mailerQuery('SELECT pr.nombre, d.cantidad, COALESCE(d.precio_unitario, pr.precio) AS precio
                       FROM detalle_pedido d JOIN producto pr ON pr.id_producto = d.id_producto
                      WHERE d.id_pedido = ? ORDER BY d.id_detalle', [$idPedido]);
-        $tienda = q('SELECT nombre_tienda FROM personalizacion_tienda ORDER BY id_personalizacion DESC LIMIT 1')[0]['nombre_tienda'] ?? MAIL_FROM_NAME;
+        $tienda = mailerQuery('SELECT nombre_tienda FROM personalizacion_tienda ORDER BY id_personalizacion DESC LIMIT 1')[0]['nombre_tienda'] ?? MAIL_FROM_NAME;
 
         [$titulo, $color, $mensaje] = MAIL_ESTADOS[$p['estado']];
         $total = 0; $filas = '';
