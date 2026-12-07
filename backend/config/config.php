@@ -4,6 +4,10 @@
  * Sobrescribe los valores mediante variables de entorno en cada instalación.
  */
 
+require_once dirname(__DIR__) . '/src/autoload.php';
+
+use App\Core\Database;
+
 function configEnv(string $name, string $default = ''): string
 {
     $value = getenv($name);
@@ -18,31 +22,10 @@ define('DB_PASS', configEnv('DB_PASS'));
 
 function conectar(): ?PDO
 {
-    try {
-        $host = DB_HOST;
-        $port = DB_PORT;
-        if (preg_match('/^(.+):([0-9]+)$/', $host, $matches)) {
-            $host = $matches[1];
-            $port = (int)$matches[2];
-        }
-
-        return new PDO(
-            'mysql:host=' . $host . ';port=' . $port . ';dbname=' . DB_NAME . ';charset=utf8mb4',
-            DB_USER,
-            DB_PASS,
-            [
-                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                PDO::ATTR_EMULATE_PREPARES => false,
-            ]
-        );
-    } catch (PDOException $e) {
-        error_log('[TechnoStore] Error de conexión a MySQL: ' . $e->getMessage());
-        return null;
-    }
+    return Database::getConnection();
 }
 
-$db = conectar();
+$db = Database::getConnection();
 
 define('MAIL_ENABLED', filter_var(configEnv('MAIL_ENABLED', 'false'), FILTER_VALIDATE_BOOLEAN));
 define('MAIL_HOST', configEnv('MAIL_HOST', 'smtp.gmail.com'));
