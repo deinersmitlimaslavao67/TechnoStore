@@ -1,5 +1,10 @@
 <?php
 
+namespace App\Models;
+
+use InvalidArgumentException;
+use PDO;
+
 class StoreSettings
 {
     public function __construct(private PDO $db)

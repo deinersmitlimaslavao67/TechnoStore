@@ -1,5 +1,11 @@
 <?php
 
+namespace App\Models;
+
+use InvalidArgumentException;
+use PDO;
+use RuntimeException;
+
 class Product
 {
     public function __construct(private PDO $db)

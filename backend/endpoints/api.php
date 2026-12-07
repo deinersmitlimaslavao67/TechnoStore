@@ -4,25 +4,19 @@ session_start();
 header('Content-Type: application/json; charset=utf-8');
 require __DIR__ . '/../config/config.php';
 require __DIR__ . '/../services/mailer.php';   // notificaciones por correo
-require_once __DIR__ . '/../Models/Product.php';
-require_once __DIR__ . '/../Models/Category.php';
-require_once __DIR__ . '/../Models/StoreSettings.php';
-require_once __DIR__ . '/../Controllers/CatalogController.php';
-require_once __DIR__ . '/../Controllers/ProductAdminController.php';
-require_once __DIR__ . '/../Controllers/CategoryAdminController.php';
-require_once __DIR__ . '/../Controllers/StoreController.php';
 
-function out(array $d = [])
-{
-    echo json_encode(['success' => true] + $d, JSON_UNESCAPED_UNICODE);
-    exit;
-}
-function fail(string $m, int $c = 400)
-{
-    http_response_code($c);
-    echo json_encode(['success' => false, 'error' => $m], JSON_UNESCAPED_UNICODE);
-    exit;
-}
+use App\Controllers\AuthController;
+use App\Controllers\CatalogController;
+use App\Controllers\CategoryAdminController;
+use App\Controllers\ProductAdminController;
+use App\Controllers\StoreController;
+use App\Core\Database;
+use App\Core\Response;
+use App\Core\Router;
+use App\Models\Category;
+use App\Models\Product;
+use App\Models\StoreSettings;
+use App\Services\AuthService;
 
 // Ejecuta una consulta/CALL y devuelve las filas (o [] si no hay resultado)
 function q(string $sql, array $p = []): array
@@ -46,13 +40,14 @@ function tx(callable $f)
         return $r;
     } catch (Throwable $e) {
         $db->rollBack();
-        if ($e instanceof RuntimeException) fail($e->getMessage());
+        if ($e instanceof RuntimeException) Response::error($e->getMessage());
         throw $e;
     }
 }
 
+$db = Database::getConnection();
 if (!($db instanceof PDO)) {
-    fail('No se pudo conectar a MySQL. Verifica DB_HOST, DB_PORT, DB_NAME, DB_USER y DB_PASS.', 500);
+    Response::error('No se pudo conectar a MySQL. Verifica DB_HOST, DB_PORT, DB_NAME, DB_USER y DB_PASS.', 500);
 }
 
 function geoJson(string $url, array $payload = null): array
@@ -177,7 +172,7 @@ function migrar(): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
         $_SESSION['mig_version'] = 2;
     } catch (PDOException $e) {
-        fail('No se pudo actualizar la base de datos: ' . $e->getMessage(), 500);
+        Response::error('No se pudo actualizar la base de datos: ' . $e->getMessage(), 500);
     }
 }
 
@@ -192,12 +187,12 @@ function datosPerfil(): array
     $pais = $v('pais');
     $ciudad = $v('ciudad');
     $barrio = $v('barrio');
-    if ($n === '' || $ap === '') fail('Nombre y apellido son obligatorios');
-    if (mb_strlen($n) > 80 || mb_strlen($ap) > 80) fail('Nombre y apellido admiten máximo 80 caracteres');
-    if (mb_strlen($t) > 20) fail('El teléfono admite máximo 20 caracteres');
-    if (mb_strlen($d) > 255) fail('La dirección admite máximo 255 caracteres');
+    if ($n === '' || $ap === '') Response::error('Nombre y apellido son obligatorios');
+    if (mb_strlen($n) > 80 || mb_strlen($ap) > 80) Response::error('Nombre y apellido admiten máximo 80 caracteres');
+    if (mb_strlen($t) > 20) Response::error('El teléfono admite máximo 20 caracteres');
+    if (mb_strlen($d) > 255) Response::error('La dirección admite máximo 255 caracteres');
     foreach (['País' => $pais, 'Ciudad' => $ciudad, 'Barrio' => $barrio] as $etiqueta => $valor) {
-        if (mb_strlen($valor) > 100) fail("$etiqueta admite máximo 100 caracteres");
+        if (mb_strlen($valor) > 100) Response::error("$etiqueta admite máximo 100 caracteres");
     }
     return [$n, $ap, $t ?: null, $pais ?: null, $ciudad ?: null, $barrio ?: null, $d ?: null];
 }
@@ -268,19 +263,15 @@ $v  = fn(string $k, $d = '') => isset($in[$k]) ? trim((string)$in[$k]) : $d;
 
 function me()
 {
-    return $_SESSION['user'] ?? null;
+    return AuthService::currentUser();
 }
 function needLogin()
 {
-    $u = me();
-    if (!$u) fail('Debes iniciar sesión', 401);
-    return $u;
+    return AuthService::needAuth();
 }
 function needAdmin()
 {
-    $u = needLogin();
-    if ($u['rol'] !== 'ADMINISTRADOR') fail('Solo para administradores', 403);
-    return $u;
+    return AuthService::needAdmin();
 }
 
 migrar();
@@ -293,28 +284,23 @@ $productAdminController = new ProductAdminController($productModel);
 $categoryAdminController = new CategoryAdminController($categoryModel);
 $storeController = new StoreController($storeModel);
 
-try {
-    switch ($a) {
-        /* ---------- Público ---------- */
-        case 'obtener_tienda':
-            $storeController->getPublic();
-        case 'listar_catalogo':
-            $catalogController->listCatalog();
-        case 'obtener_vista_catalogo':
-            $catalogController->getCatalogView();
-        case 'obtener_destacados':
-            $catalogController->getFeatured();
-        case 'buscar_productos':
-            $catalogController->searchProducts($v('q'));
-        case 'listar_categorias':
-            $catalogController->listCategories();
-        case 'obtener_paises':
-            out(['data' => countryNames()]);
-        case 'obtener_ciudades':
+$router = new Router();
+
+/* ---------- Público ---------- */
+$router->register('obtener_tienda', fn() => $storeController->getPublic());
+$router->register('listar_catalogo', fn() => $catalogController->listCatalog());
+$router->register('obtener_vista_catalogo', fn() => $catalogController->getCatalogView());
+$router->register('obtener_destacados', fn() => $catalogController->getFeatured());
+$router->register('buscar_productos', fn() => $catalogController->searchProducts($v('q')));
+$router->register('listar_categorias', fn() => $catalogController->listCategories());
+$router->register('obtener_paises', function () {
+    Response::json(['data' => countryNames()]);
+});
+$router->register('obtener_ciudades', function () use ($v) {
             $pais = $v('pais');
-            if ($pais === '') fail('Selecciona un país');
+            if ($pais === '') Response::error('Selecciona un país');
             $query = $v('q');
-            if ($query === '') out(['data' => []]);
+            if ($query === '') Response::json(['data' => []]);
             $search = rawurlencode($query . ', ' . $pais);
             $data = geoJson("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=12&addressdetails=1&featuretype=city&q=$search");
             $cities = [];
@@ -324,166 +310,47 @@ try {
                 if ($city !== '' && stripos($place['display_name'] ?? '', $pais) !== false) $cities[] = $city;
             }
             sort($cities, SORT_NATURAL | SORT_FLAG_CASE);
-            out(['data' => $cities]);
+            Response::json(['data' => $cities]);
+});
+$router->register('solicitar_recuperacion', [AuthController::class, 'solicitarRecuperacion']);
+$router->register('restablecer_password', [AuthController::class, 'restablecerPassword']);
 
-        case 'solicitar_recuperacion':
-            $correo = $v('correo');
-            if (!filter_var($correo, FILTER_VALIDATE_EMAIL) || mb_strlen($correo) > 120) fail('Correo no válido');
-            $cuenta = q('SELECT id_usuario, nombre FROM usuario WHERE correo = ? AND activo = TRUE', [$correo])[0] ?? null;
-            if ($cuenta && !MAIL_ENABLED) {
-                error_log('[solicitar_recuperacion] MAIL_ENABLED está desactivado; no se pudo enviar el enlace.');
-            } elseif ($cuenta && !class_exists(PHPMailer\PHPMailer\PHPMailer::class)) {
-                error_log('[solicitar_recuperacion] PHPMailer no está instalado; ejecuta composer install.');
-            } elseif ($cuenta) {
-                q('DELETE FROM token_recuperacion
-                   WHERE id_usuario = ? AND (expira_en <= NOW() OR (usado_en IS NOT NULL AND usado_en < DATE_SUB(NOW(), INTERVAL 1 DAY)))',
-                    [(int)$cuenta['id_usuario']]);
-                $recientes = q("SELECT COUNT(*) AS total FROM token_recuperacion
-                                WHERE id_usuario = ? AND creado_en >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)", [(int)$cuenta['id_usuario']])[0]['total'] ?? 0;
-                if ((int)$recientes < 3) {
-                    $token = bin2hex(random_bytes(32));
-                    $hash = hash('sha256', $token);
-                    q('UPDATE token_recuperacion SET usado_en = NOW() WHERE id_usuario = ? AND usado_en IS NULL', [(int)$cuenta['id_usuario']]);
-                    q('INSERT INTO token_recuperacion (token_hash, id_usuario, expira_en) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 60 MINUTE))', [$hash, (int)$cuenta['id_usuario']]);
+/* ---------- Sesión ---------- */
+$router->register('sesion', [AuthController::class, 'sesion']);
+$router->register('logout', [AuthController::class, 'logout']);
+$router->register('forgot_password', [AuthController::class, 'forgotPassword']);
+$router->register('reset_password', [AuthController::class, 'resetPassword']);
+$router->register('login', [AuthController::class, 'login']);
+$router->register('registrar', [AuthController::class, 'registrar']);
 
-                    $urlBase = APP_URL;
-                    if ($urlBase === '') {
-                        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-                        $host = $_SERVER['SERVER_NAME'] ?? 'localhost';
-                        $port = (int)($_SERVER['SERVER_PORT'] ?? ($scheme === 'https' ? 443 : 80));
-                        $portPart = in_array($port, [80, 443], true) ? '' : ':' . $port;
-                        $path = dirname(dirname($_SERVER['SCRIPT_NAME'] ?? '/TechnoStore/backend/endpoints/api.php'));
-                        $urlBase = $scheme . '://' . $host . $portPart . rtrim($path, '/');
-                    }
-                    $url = $urlBase . '/recuperar_contraseña.php?token=' . rawurlencode($token);
-                    if (!enviarRecuperacionPassword($correo, (string)$cuenta['nombre'], $url)) {
-                        q('UPDATE token_recuperacion SET usado_en = NOW() WHERE token_hash = ?', [$hash]);
-                    }
-                }
-            }
-            out(['message' => 'Si el correo está registrado y el servicio de correo está disponible, recibirás instrucciones para restablecer tu contraseña.']);
-
-        case 'restablecer_password':
-            $token = $v('token');
-            $nueva = $v('password');
-            if (!preg_match('/^[a-f0-9]{64}$/i', $token)) fail('El enlace de recuperación no es válido o ya venció');
-            if (strlen($nueva) < 6) fail('La contraseña debe tener al menos 6 caracteres');
-            tx(function () use ($token, $nueva) {
-                $hash = hash('sha256', $token);
-                $registro = q('SELECT t.id_usuario FROM token_recuperacion t
-                               JOIN usuario u ON u.id_usuario = t.id_usuario AND u.activo = TRUE
-                               WHERE t.token_hash = ? AND t.usado_en IS NULL AND t.expira_en > NOW() FOR UPDATE', [$hash])[0] ?? null;
-                if (!$registro) throw new RuntimeException('El enlace de recuperación no es válido o ya venció');
-                q('UPDATE usuario SET contrasena_hash = ? WHERE id_usuario = ?', [password_hash($nueva, PASSWORD_DEFAULT), (int)$registro['id_usuario']]);
-                q('UPDATE token_recuperacion SET usado_en = NOW() WHERE id_usuario = ? AND usado_en IS NULL', [(int)$registro['id_usuario']]);
-            });
-            out(['message' => 'Tu contraseña fue restablecida. Ya puedes iniciar sesión.']);
-
-            /* ---------- Sesión ---------- */
-            case 'sesion':
-                out(['user' => me()]);
-        case 'logout':
-            $_SESSION = [];
-            session_destroy();
-            out();
-        case 'forgot_password':
-            $correo = $v('correo');
-            if (!filter_var($correo, FILTER_VALIDATE_EMAIL) || mb_strlen($correo) > 120) fail('Correo no válido');
-            if (!MAIL_ENABLED) fail('El servicio de correo no está configurado. Contacta al administrador.', 503);
-            $cuenta = q('SELECT id_usuario, nombre FROM usuario WHERE correo = ? AND activo = TRUE LIMIT 1', [$correo])[0] ?? null;
-            if ($cuenta) {
-                $token = bin2hex(random_bytes(32));
-                $tokenHash = hash('sha256', $token);
-                q('DELETE FROM restablecimiento_contrasena WHERE id_usuario = ?', [(int)$cuenta['id_usuario']]);
-                q('INSERT INTO restablecimiento_contrasena (token_hash, id_usuario, vence) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))', [$tokenHash, (int)$cuenta['id_usuario']]);
-                $url = APP_URL . '/reset-password.php?token=' . rawurlencode($token);
-                if (!enviarRestablecimientoContrasena($correo, $cuenta['nombre'], $url)) {
-                    q('DELETE FROM restablecimiento_contrasena WHERE token_hash = ?', [$tokenHash]);
-                }
-            }
-            out(['message' => 'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.']);
-        case 'reset_password':
-            $token = $v('token');
-            $password = $v('password');
-            if (!preg_match('/^[a-f0-9]{64}$/', $token)) fail('El enlace no es válido o ya venció.');
-            if (strlen($password) < 6) fail('La contraseña debe tener al menos 6 caracteres.');
-            if ($password !== $v('password_confirmacion')) fail('Las contraseñas no coinciden.');
-            $tokenHash = hash('sha256', $token);
-            tx(function () use ($tokenHash, $password) {
-                $fila = q('SELECT r.id_usuario FROM restablecimiento_contrasena r
-                            JOIN usuario u ON u.id_usuario = r.id_usuario AND u.activo = TRUE
-                           WHERE r.token_hash = ? AND r.vence > NOW() FOR UPDATE', [$tokenHash])[0] ?? null;
-                if (!$fila) throw new RuntimeException('El enlace no es válido o ya venció.');
-                $uid = (int)$fila['id_usuario'];
-                q('UPDATE usuario SET contrasena_hash = ? WHERE id_usuario = ? AND activo = TRUE', [password_hash($password, PASSWORD_DEFAULT), $uid]);
-                q('DELETE FROM restablecimiento_contrasena WHERE id_usuario = ?', [$uid]);
-            });
-            out(['message' => 'Tu contraseña fue actualizada. Ya puedes iniciar sesión.']);
-        case 'login':
-            $r = q('CALL sp_login_usuario(?)', [$v('correo')])[0] ?? null;
-            if (!$r) fail('Correo o contraseña incorrectos', 401);
-            $ok = password_verify($v('password'), $r['contrasena_hash']);
-            // Usuarios de ejemplo del .sql (hash falso): la primera vez entran con 123456
-            // y se les guarda un hash real automáticamente. No hace falta ningún script.
-            if (!$ok && strpos($r['contrasena_hash'], '$2y$10$hashEjemplo') === 0 && $v('password') === '123456') {
-                q('UPDATE usuario SET contrasena_hash = ? WHERE id_usuario = ?', [password_hash('123456', PASSWORD_DEFAULT), $r['id_usuario']]);
-                $ok = true;
-            }
-            if (!$ok) fail('Correo o contraseña incorrectos', 401);
-            session_regenerate_id(true);
-            unset($r['contrasena_hash']);
-            $_SESSION['user'] = $r;
-            out(['user' => $r]);
-        case 'registrar':
-            if ($v('nombre') === '' || $v('apellido') === '' || $v('correo') === '') fail('Completa nombre, apellido y correo');
-            if (!filter_var($v('correo'), FILTER_VALIDATE_EMAIL)) fail('Correo no válido');
-            if (mb_strlen($v('telefono')) > 20 || mb_strlen($v('direccion')) > 255) fail('Teléfono o dirección demasiado largos');
-            foreach ([$v('pais'), $v('ciudad'), $v('barrio')] as $parte) if (mb_strlen($parte) > 100) fail('País, ciudad o barrio demasiado largos');
-            if (strlen($v('password')) < 6) fail('La contraseña debe tener al menos 6 caracteres');
-            if ($v('terminos') !== '1') fail('Debes aceptar los términos y condiciones para crear tu cuenta');
-            $id = q('CALL sp_registrar_usuario(?,?,?,?,?,?)', [
-                $v('nombre'),
-                $v('apellido'),
-                $v('correo'),
-                password_hash($v('password'), PASSWORD_DEFAULT),
-                $v('telefono') ?: null,
-                $v('direccion') ?: null
-            ])[0]['id_usuario'];
-            q(
-                'UPDATE usuario SET pais = ?, ciudad = ?, barrio = ? WHERE id_usuario = ?',
-                [$v('pais') ?: null, $v('ciudad') ?: null, $v('barrio') ?: null, $id]
-            );
-            session_regenerate_id(true);
-            // El rol siempre es CLIENTE (lo fija el procedimiento, nunca el formulario)
-            $_SESSION['user'] = ['id_usuario' => $id, 'nombre' => $v('nombre'), 'apellido' => $v('apellido'), 'correo' => $v('correo'), 'rol' => 'CLIENTE'];
-            out(['user' => $_SESSION['user']]);
-
-            /* ---------- Cliente (usa SIEMPRE el id de la sesión) ---------- */
-        case 'agregar_carrito':
+/* ---------- Cliente (usa SIEMPRE el id de la sesión) ---------- */
+$router->register('agregar_carrito', function () use ($v, $in) {
             $u = needLogin();
             q('CALL sp_agregar_al_carrito(?,?,?)', [$u['id_usuario'], (int)$v('id_producto'), max(1, (int)$v('cantidad', 1))]);
-            out(['message' => 'Producto añadido al carrito']);
-        case 'pedidos_usuario':
+            Response::json(['message' => 'Producto añadido al carrito']);
+});
+$router->register('pedidos_usuario', function () use ($v, $in) {
             $u = needLogin();
-            out(['data' => q("SELECT pe.id_pedido, pe.estado, pe.fecha_creacion, pe.fecha_compra, pe.metodo_pago,
+            Response::json(['data' => q("SELECT pe.id_pedido, pe.estado, pe.fecha_creacion, pe.fecha_compra, pe.metodo_pago,
                               pe.pais_envio, pe.ciudad_envio, pe.barrio_envio, pe.direccion_envio,
                               (SELECT COALESCE(SUM(d.cantidad * COALESCE(d.precio_unitario, pr.precio)), 0)
                                  FROM detalle_pedido d JOIN producto pr ON pr.id_producto = d.id_producto
                                 WHERE d.id_pedido = pe.id_pedido) AS total
                        FROM pedido pe WHERE pe.id_usuario = ?
                        ORDER BY pe.fecha_creacion DESC, pe.id_pedido DESC", [$u['id_usuario']])]);
-        case 'detalle_pedido':
+});
+$router->register('detalle_pedido', function () use ($v, $in) {
             $u = needLogin();
             $id = (int)$v('id_pedido');
             if ($u['rol'] !== 'ADMINISTRADOR' && !q('SELECT 1 FROM pedido WHERE id_pedido=? AND id_usuario=?', [$id, $u['id_usuario']]))
-                fail('Ese pedido no es tuyo', 403);
-            out(['data' => q('SELECT d.id_detalle, d.id_pedido, pr.id_producto, pr.nombre AS producto, pr.marca, d.cantidad,
+                Response::error('Ese pedido no es tuyo', 403);
+            Response::json(['data' => q('SELECT d.id_detalle, d.id_pedido, pr.id_producto, pr.nombre AS producto, pr.marca, d.cantidad,
                               COALESCE(d.precio_unitario, pr.precio) AS precio_unitario,
                               d.cantidad * COALESCE(d.precio_unitario, pr.precio) AS subtotal
                        FROM detalle_pedido d JOIN producto pr ON pr.id_producto = d.id_producto
                        WHERE d.id_pedido = ? ORDER BY d.id_detalle', [$id])]);
-
-        case 'ver_carrito':
+});
+$router->register('ver_carrito', function () use ($v, $in) {
             $u = needLogin();
             $items = q("SELECT d.id_detalle, p.id_producto, p.nombre, p.marca, p.imagen_url, c.nombre AS categoria,
                                p.precio, p.stock, d.cantidad, (d.cantidad * p.precio) AS subtotal
@@ -493,64 +360,76 @@ try {
                         JOIN categoria c ON c.id_categoria = p.id_categoria
                         WHERE pe.id_usuario = ? AND pe.estado = 'CARRITO' ORDER BY d.id_detalle", [$u['id_usuario']]);
             $address = q('SELECT direccion, pais, ciudad, barrio FROM usuario WHERE id_usuario = ?', [$u['id_usuario']])[0] ?? [];
-            out([
+            Response::json([
                 'data' => $items,
                 'direccion' => $address['direccion'] ?? '',
                 'pais' => $address['pais'] ?? '',
                 'ciudad' => $address['ciudad'] ?? '',
                 'barrio' => $address['barrio'] ?? ''
             ]);
-        case 'actualizar_carrito':   // cantidad <= 0 quita el producto
+});
+$router->register('actualizar_carrito', function () use ($v, $in) {
+        // cantidad <= 0 quita el producto
             $u = needLogin();
             $pid = (int)$v('id_producto');
             $n = (int)$v('cantidad');
             $cid = cartId($u['id_usuario']);
-            if (!$cid) fail('Tu carrito está vacío');
+            if (!$cid) Response::error('Tu carrito está vacío');
             if ($n <= 0) {
                 q('DELETE FROM detalle_pedido WHERE id_pedido = ? AND id_producto = ?', [$cid, $pid]);
-                out();
+                Response::json();
             }
             $stock = q('SELECT stock FROM producto WHERE id_producto = ? AND activo = TRUE', [$pid])[0]['stock'] ?? null;
-            if ($stock === null) fail('El producto ya no está disponible');
-            if ($n > (int)$stock) fail("Solo hay $stock unidades disponibles");
+            if ($stock === null) Response::error('El producto ya no está disponible');
+            if ($n > (int)$stock) Response::error("Solo hay $stock unidades disponibles");
             q('UPDATE detalle_pedido SET cantidad = ? WHERE id_pedido = ? AND id_producto = ?', [$n, $cid, $pid]);
-            out();
-        case 'vaciar_carrito':
+            Response::json();
+});
+$router->register('vaciar_carrito', function () use ($v, $in) {
             $u = needLogin();
             if ($cid = cartId($u['id_usuario'])) q('DELETE FROM detalle_pedido WHERE id_pedido = ?', [$cid]);
-            out();
-            /* ---------- Dinero digital (saldo simulado) ---------- */
-        case 'saldo_digital':
+            Response::json();
+});
+
+/* ---------- Dinero digital (saldo simulado) ---------- */
+$router->register('saldo_digital', function () use ($v, $in) {
             $u = needLogin();
-            out(['saldo' => (float)q('SELECT saldo_digital FROM usuario WHERE id_usuario = ?', [$u['id_usuario']])[0]['saldo_digital']]);
-        case 'recargar_saldo':   // el cliente se recarga a sí mismo; el administrador puede recargar a otro usuario (id_usuario)
+            Response::json(['saldo' => (float)q('SELECT saldo_digital FROM usuario WHERE id_usuario = ?', [$u['id_usuario']])[0]['saldo_digital']]);
+});
+$router->register('recargar_saldo', function () use ($v, $in) {
+        // el cliente se recarga a sí mismo; el administrador puede recargar a otro usuario (id_usuario)
             $u = needLogin();
-            if (!is_numeric($v('monto'))) fail('Escribe un monto válido');
+            if (!is_numeric($v('monto'))) Response::error('Escribe un monto válido');
             $monto = round((float)$v('monto'), 2);
-            if ($monto <= 0) fail('El monto debe ser mayor que cero');
-            if ($monto > RECARGA_MAX) fail('La recarga máxima por operación es $' . number_format(RECARGA_MAX, 0, ',', '.'));
+            if ($monto <= 0) Response::error('El monto debe ser mayor que cero');
+            if ($monto > RECARGA_MAX) Response::error('La recarga máxima por operación es $' . number_format(RECARGA_MAX, 0, ',', '.'));
             $dest = ($u['rol'] === 'ADMINISTRADOR' && $v('id_usuario') !== '') ? (int)$v('id_usuario') : (int)$u['id_usuario'];
             $mov = tx(fn() => moverSaldo($dest, 'RECARGA', $monto));
-            out(['saldo' => $mov['saldo'], 'message' => 'Recarga realizada']);
-        case 'movimientos_saldo':   // últimos 50 movimientos del usuario
+            Response::json(['saldo' => $mov['saldo'], 'message' => 'Recarga realizada']);
+});
+$router->register('movimientos_saldo', function () use ($v, $in) {
+        // últimos 50 movimientos del usuario
             $u = needLogin();
-            out(['data' => q('SELECT t.id_transaccion, t.tipo, t.monto, t.saldo_anterior, t.saldo_posterior, t.fecha, t.id_pedido, c.numero AS comprobante
+            Response::json(['data' => q('SELECT t.id_transaccion, t.tipo, t.monto, t.saldo_anterior, t.saldo_posterior, t.fecha, t.id_pedido, c.numero AS comprobante
                               FROM transaccion_digital t LEFT JOIN comprobante c ON c.id_transaccion = t.id_transaccion
                               WHERE t.id_usuario = ? ORDER BY t.id_transaccion DESC LIMIT 50', [$u['id_usuario']])]);
-        case 'obtener_comprobante':   // del propio usuario; el administrador puede ver cualquiera
+});
+$router->register('obtener_comprobante', function () use ($v, $in) {
+        // del propio usuario; el administrador puede ver cualquiera
             $u = needLogin();
             $id = (int)$v('id_pedido');
             $c = q("SELECT c.numero, c.monto, c.fecha_emision, c.id_pedido, c.id_usuario, pe.metodo_pago, pe.estado,
                            CONCAT(us.nombre, ' ', us.apellido) AS cliente, us.correo
                     FROM comprobante c JOIN pedido pe ON pe.id_pedido = c.id_pedido JOIN usuario us ON us.id_usuario = c.id_usuario
                     WHERE c.id_pedido = ?", [$id])[0] ?? null;
-            if (!$c || ($u['rol'] !== 'ADMINISTRADOR' && (int)$c['id_usuario'] !== (int)$u['id_usuario'])) fail('Comprobante no encontrado', 404);
+            if (!$c || ($u['rol'] !== 'ADMINISTRADOR' && (int)$c['id_usuario'] !== (int)$u['id_usuario'])) Response::error('Comprobante no encontrado', 404);
             unset($c['id_usuario']);
             $c['items'] = q('SELECT pr.nombre AS producto, d.cantidad, d.precio_unitario, d.cantidad * d.precio_unitario AS subtotal
                              FROM detalle_pedido d JOIN producto pr ON pr.id_producto = d.id_producto
                              WHERE d.id_pedido = ? ORDER BY d.id_detalle', [$id]);
-            out(['data' => $c]);
-        case 'confirmar_pedido':
+            Response::json(['data' => $c]);
+});
+$router->register('confirmar_pedido', function () use ($v, $in) {
             $u = needLogin();
             $cid = cartId($u['id_usuario']);
             $dir = $v('direccion_envio');
@@ -558,11 +437,11 @@ try {
             $pais = $v('pais_envio');
             $ciudad = $v('ciudad_envio');
             $barrio = $v('barrio_envio');
-            if (!$cid) fail('Tu carrito está vacío');
-            if (mb_strlen($dir) < 6) fail('Escribe una dirección de envío válida');
-            if ($pais === '' || $ciudad === '' || $barrio === '') fail('Completa país, ciudad y barrio');
-            foreach ([$pais, $ciudad, $barrio] as $parte) if (mb_strlen($parte) > 100) fail('País, ciudad o barrio demasiado largos');
-            if (!in_array($mp, ['Tarjeta crédito', 'PSE', 'Nequi', 'Contraentrega', METODO_DIGITAL], true)) fail('Elige un método de pago');
+            if (!$cid) Response::error('Tu carrito está vacío');
+            if (mb_strlen($dir) < 6) Response::error('Escribe una dirección de envío válida');
+            if ($pais === '' || $ciudad === '' || $barrio === '') Response::error('Completa país, ciudad y barrio');
+            foreach ([$pais, $ciudad, $barrio] as $parte) if (mb_strlen($parte) > 100) Response::error('País, ciudad o barrio demasiado largos');
+            if (!in_array($mp, ['Tarjeta crédito', 'PSE', 'Nequi', 'Contraentrega', METODO_DIGITAL], true)) Response::error('Elige un método de pago');
             $digital = ($mp === METODO_DIGITAL);
             $res = tx(function () use ($cid, $dir, $pais, $ciudad, $barrio, $mp, $u, $digital) {
                 // Bloquea el pedido: si llega un doble clic, la 2.ª petición ya lo verá fuera de CARRITO y no cobrará dos veces
@@ -585,8 +464,10 @@ try {
                 return ['comprobante' => emitirComprobante((int)$cid, (int)$u['id_usuario'], $mov['id'], $total), 'saldo' => $mov['saldo']];
             });
             $correoEnviado = notificarPedido((int)$cid);   // el correo no revierte la compra si el SMTP falla
-            out(['id_pedido' => $cid, 'correo_enviado' => $correoEnviado] + $res);
-        case 'cancelar_pedido':   // solo pedidos PENDIENTE del propio usuario; devuelve el stock
+            Response::json(['id_pedido' => $cid, 'correo_enviado' => $correoEnviado] + $res);
+});
+$router->register('cancelar_pedido', function () use ($v, $in) {
+        // solo pedidos PENDIENTE del propio usuario; devuelve el stock
             $u = needLogin();
             $id = (int)$v('id_pedido');
             tx(function () use ($u, $id) {
@@ -597,33 +478,25 @@ try {
                 q("UPDATE pedido SET estado = 'CANCELADO' WHERE id_pedido = ?", [$id]);
             });
             $correoEnviado = notificarPedido($id);
-            out(['correo_enviado' => $correoEnviado]);
+            Response::json(['correo_enviado' => $correoEnviado]);
+});
 
-            /* ---------- Administrador ---------- */
-        case 'admin_productos':
-            $productAdminController->listAdmin();
-        case 'obtener_producto':
-            $productAdminController->getProduct((int)$v('id_producto'));
-        case 'crear_producto':
-            $productAdminController->create($in);
-        case 'actualizar_producto':
-            $productAdminController->update($in);
-        case 'eliminar_producto':
-            $productAdminController->delete((int)$v('id_producto'));
-        case 'actualizar_stock':
-            $productAdminController->updateStock($v('nombre_producto'), (int)$v('nuevo_stock'));
+/* ---------- Administrador ---------- */
+$router->register('admin_productos', fn() => $productAdminController->listAdmin());
+$router->register('obtener_producto', fn() => $productAdminController->getProduct((int)$v('id_producto')));
+$router->register('crear_producto', fn(array $params) => $productAdminController->create($params));
+$router->register('actualizar_producto', fn(array $params) => $productAdminController->update($params));
+$router->register('eliminar_producto', fn() => $productAdminController->delete((int)$v('id_producto')));
+$router->register('actualizar_stock', fn() => $productAdminController->updateStock($v('nombre_producto'), (int)$v('nuevo_stock')));
 
-        case 'crear_categoria':
-            $categoryAdminController->create($in);
-        case 'actualizar_categoria':
-            $categoryAdminController->update($in);
-        case 'eliminar_categoria':
-            $categoryAdminController->delete((int)$v('id_categoria'));
+$router->register('crear_categoria', fn(array $params) => $categoryAdminController->create($params));
+$router->register('actualizar_categoria', fn(array $params) => $categoryAdminController->update($params));
+$router->register('eliminar_categoria', fn() => $categoryAdminController->delete((int)$v('id_categoria')));
 
-            /* ----- Pedidos (administrador) ----- */
-        case 'admin_pedidos':
+/* ----- Pedidos (administrador) ----- */
+$router->register('admin_pedidos', function () use ($v, $in) {
             needAdmin();
-            out(['data' => q("SELECT pe.id_pedido, pe.estado, pe.fecha_creacion, pe.fecha_compra, pe.metodo_pago,
+            Response::json(['data' => q("SELECT pe.id_pedido, pe.estado, pe.fecha_creacion, pe.fecha_compra, pe.metodo_pago,
                               pe.pais_envio, pe.ciudad_envio, pe.barrio_envio, pe.direccion_envio,
                                      u.nombre, u.apellido, u.correo, u.telefono,
                                      (SELECT COALESCE(SUM(d.cantidad * COALESCE(d.precio_unitario, pr.precio)), 0)
@@ -632,7 +505,9 @@ try {
                               FROM pedido pe JOIN usuario u ON u.id_usuario = pe.id_usuario
                               WHERE pe.estado <> 'CARRITO'
                               ORDER BY pe.fecha_creacion DESC, pe.id_pedido DESC")]);
-        case 'cambiar_estado_pedido':   // flujo: PENDIENTE → PAGADO → ENVIADO → ENTREGADO; cancelar devuelve el stock
+});
+$router->register('cambiar_estado_pedido', function () use ($v, $in) {
+        // flujo: PENDIENTE → PAGADO → ENVIADO → ENTREGADO; cancelar devuelve el stock
             needAdmin();
             $id = (int)$v('id_pedido');
             $nuevo = $v('estado');
@@ -649,123 +524,130 @@ try {
                 q('UPDATE pedido SET estado = ? WHERE id_pedido = ?', [$nuevo, $id]);
             });
             $correoEnviado = notificarPedido($id);
-            out(['correo_enviado' => $correoEnviado]);
+            Response::json(['correo_enviado' => $correoEnviado]);
+});
 
-            /* ----- Personalización de la tienda ----- */
-        case 'tienda_admin':
-            $storeController->getAdmin();
-        case 'guardar_tienda':
-            $storeController->save($in);
+/* ----- Personalización de la tienda ----- */
+$router->register('tienda_admin', fn() => $storeController->getAdmin());
+$router->register('guardar_tienda', fn(array $params) => $storeController->save($params));
 
-        case 'listar_usuarios':
+$router->register('listar_usuarios', function () {
             needAdmin();
-            out(['data' => q('SELECT id_usuario, nombre, apellido, correo, telefono, pais, ciudad, barrio, direccion, rol FROM usuario WHERE activo = TRUE ORDER BY fecha_registro DESC, id_usuario DESC')]);
-        case 'cambiar_rol':
+            Response::json(['data' => q('SELECT id_usuario, nombre, apellido, correo, telefono, pais, ciudad, barrio, direccion, rol FROM usuario WHERE activo = TRUE ORDER BY fecha_registro DESC, id_usuario DESC')]);
+});
+$router->register('cambiar_rol', function () use ($v, $in) {
             $u = needAdmin();
-            if ((int)$v('id_usuario') === (int)$u['id_usuario']) fail('No puedes cambiar tu propio rol');
+            if ((int)$v('id_usuario') === (int)$u['id_usuario']) Response::error('No puedes cambiar tu propio rol');
             $objetivo = q('SELECT rol FROM usuario WHERE id_usuario = ? AND activo = TRUE', [(int)$v('id_usuario')])[0] ?? null;
-            if (!$objetivo) fail('Usuario no encontrado', 404);
-            if ($objetivo['rol'] !== 'CLIENTE') fail('No puedes cambiar el rol de otro administrador', 403);
+            if (!$objetivo) Response::error('Usuario no encontrado', 404);
+            if ($objetivo['rol'] !== 'CLIENTE') Response::error('No puedes cambiar el rol de otro administrador', 403);
             q('CALL sp_cambiar_rol(?,?)', [(int)$v('id_usuario'), $v('rol')]);
-            out();
-        case 'eliminar_usuario':
+            Response::json();
+});
+$router->register('eliminar_usuario', function () use ($v, $in) {
             $u = needAdmin();
-            if ((int)$v('id_usuario') === (int)$u['id_usuario']) fail('No puedes eliminar tu propia cuenta');
+            if ((int)$v('id_usuario') === (int)$u['id_usuario']) Response::error('No puedes eliminar tu propia cuenta');
             $objetivo = q('SELECT rol FROM usuario WHERE id_usuario = ? AND activo = TRUE', [(int)$v('id_usuario')])[0] ?? null;
-            if (!$objetivo) fail('Usuario no encontrado', 404);
-            if ($objetivo['rol'] !== 'CLIENTE') fail('No puedes eliminar otra cuenta de administrador', 403);
+            if (!$objetivo) Response::error('Usuario no encontrado', 404);
+            if ($objetivo['rol'] !== 'CLIENTE') Response::error('No puedes eliminar otra cuenta de administrador', 403);
             q('CALL sp_eliminar_usuario(?)', [(int)$v('id_usuario')]);
-            out();
+            Response::json();
+});
 
-            /* ---------- Usuarios: edición por el administrador ---------- */
-        case 'admin_actualizar_usuario':
+/* ---------- Usuarios: edición por el administrador ---------- */
+$router->register('admin_actualizar_usuario', function () use ($v, $in) {
             needAdmin();
             $uid = (int)$v('id_usuario');
             [$n, $ap, $t, $pais, $ciudad, $barrio, $d] = datosPerfil();
-            if (!q('SELECT 1 FROM usuario WHERE id_usuario = ? AND activo = TRUE', [$uid])) fail('Usuario no encontrado', 404);
+            if (!q('SELECT 1 FROM usuario WHERE id_usuario = ? AND activo = TRUE', [$uid])) Response::error('Usuario no encontrado', 404);
             q('UPDATE usuario SET nombre = ?, apellido = ?, telefono = ?, pais = ?, ciudad = ?, barrio = ?, direccion = ? WHERE id_usuario = ?', [$n, $ap, $t, $pais, $ciudad, $barrio, $d, $uid]);
             if ($uid === (int)me()['id_usuario']) {
                 $_SESSION['user']['nombre'] = $n;
                 $_SESSION['user']['apellido'] = $ap;
             }
-            out();
+            Response::json();
+});
 
-            /* ---------- Mi perfil (cliente o administrador sobre su propia cuenta) ---------- */
-        case 'perfil_obtener':
+/* ---------- Mi perfil (cliente o administrador sobre su propia cuenta) ---------- */
+$router->register('perfil_obtener', function () use ($v, $in) {
             $u = needLogin();
-            out(['data' => q('SELECT id_usuario, nombre, apellido, correo, telefono, pais, ciudad, barrio, direccion, rol FROM usuario WHERE id_usuario = ?', [$u['id_usuario']])[0] ?? null]);
-        case 'perfil_actualizar':
+            Response::json(['data' => q('SELECT id_usuario, nombre, apellido, correo, telefono, pais, ciudad, barrio, direccion, rol FROM usuario WHERE id_usuario = ?', [$u['id_usuario']])[0] ?? null]);
+});
+$router->register('perfil_actualizar', function () use ($v, $in) {
             $u = needLogin();
             [$n, $ap, $t, $pais, $ciudad, $barrio, $d] = datosPerfil();
             q('UPDATE usuario SET nombre = ?, apellido = ?, telefono = ?, pais = ?, ciudad = ?, barrio = ?, direccion = ? WHERE id_usuario = ?', [$n, $ap, $t, $pais, $ciudad, $barrio, $d, $u['id_usuario']]);
             $_SESSION['user']['nombre'] = $n;
             $_SESSION['user']['apellido'] = $ap;
-            out(['user' => $_SESSION['user']]);
-        case 'cambiar_password':
+            Response::json(['user' => $_SESSION['user']]);
+});
+$router->register('cambiar_password', function () use ($v, $in) {
             $u = needLogin();
             $actual = $v('password_actual');
             $nueva = $v('password_nueva');
             $hash = q('SELECT contrasena_hash FROM usuario WHERE id_usuario = ?', [$u['id_usuario']])[0]['contrasena_hash'] ?? '';
             $okPw = password_verify($actual, $hash) || (strpos($hash, '$2y$10$hashEjemplo') === 0 && $actual === '123456');
-            if (!$okPw) fail('La contraseña actual no es correcta');
-            if (strlen($nueva) < 6) fail('La nueva contraseña debe tener al menos 6 caracteres');
+            if (!$okPw) Response::error('La contraseña actual no es correcta');
+            if (strlen($nueva) < 6) Response::error('La nueva contraseña debe tener al menos 6 caracteres');
             q('UPDATE usuario SET contrasena_hash = ? WHERE id_usuario = ?', [password_hash($nueva, PASSWORD_DEFAULT), $u['id_usuario']]);
             session_regenerate_id(true);
-            out(['message' => 'Contraseña actualizada']);
+            Response::json(['message' => 'Contraseña actualizada']);
+});
 
-            /* ---------- Restaurar elementos dados de baja ---------- */
-        case 'listar_eliminados':
-            needAdmin();
-            match ($v('tipo')) {
-                'producto' => $productAdminController->listDeleted(),
-                'categoria' => $categoryAdminController->listDeleted(),
-                'usuario' => out(['data' => q('SELECT id_usuario, nombre, apellido, correo, telefono, rol FROM usuario WHERE activo = FALSE ORDER BY nombre')]),
-                default => fail('Tipo no válido'),
-            };
-        case 'restaurar':
-            needAdmin();
-            $rid = (int)$v('id');
-            match ($v('tipo')) {
-                'producto' => $productAdminController->restore($rid),
-                'categoria' => $categoryAdminController->restore($rid),
-                'usuario' => (function () use ($rid) {
-                    if (!q('SELECT 1 FROM usuario WHERE id_usuario = ? AND activo = FALSE', [$rid])) {
-                        fail('Usuario no encontrado entre los eliminados', 404);
-                    }
-                    q('UPDATE usuario SET activo = TRUE WHERE id_usuario = ?', [$rid]);
-                    out();
-                })(),
-                default => fail('Tipo no válido'),
-            };
+/* ---------- Restaurar elementos dados de baja ---------- */
+$router->register('listar_eliminados', function () use ($v, $productAdminController, $categoryAdminController) {
+    needAdmin();
+    match ($v('tipo')) {
+        'producto'  => $productAdminController->listDeleted(),
+        'categoria' => $categoryAdminController->listDeleted(),
+        'usuario'   => Response::json(['data' => q('SELECT id_usuario, nombre, apellido, correo, telefono, rol FROM usuario WHERE activo = FALSE ORDER BY nombre')]),
+        default     => Response::error('Tipo no válido'),
+    };
+});
+$router->register('restaurar', function () use ($v, $productAdminController, $categoryAdminController) {
+    needAdmin();
+    $rid = (int)$v('id');
+    match ($v('tipo')) {
+        'producto'  => $productAdminController->restore($rid),
+        'categoria' => $categoryAdminController->restore($rid),
+        'usuario'   => (function () use ($rid) {
+            if (!q('SELECT 1 FROM usuario WHERE id_usuario = ? AND activo = FALSE', [$rid])) {
+                Response::error('Usuario no encontrado entre los eliminados', 404);
+            }
+            q('UPDATE usuario SET activo = TRUE WHERE id_usuario = ?', [$rid]);
+            Response::json();
+        })(),
+        default     => Response::error('Tipo no válido'),
+    };
+});
 
-            /* ---------- Subida de imágenes (administrador) ---------- */
-        case 'subir_imagen':
+/* ---------- Subida de imágenes (administrador) ---------- */
+$router->register('subir_imagen', function () use ($v, $in) {
             needAdmin();
             $f = $_FILES['archivo'] ?? null;
             $destino = $v('destino', 'logo');
-            if (!in_array($destino, ['logo', 'banner'], true)) fail('Destino de imagen no válido');
-            if (!$f || $f['error'] === UPLOAD_ERR_NO_FILE) fail('Elige una imagen');
-            if ($f['error'] === UPLOAD_ERR_INI_SIZE || $f['error'] === UPLOAD_ERR_FORM_SIZE || $f['size'] > 2 * 1024 * 1024) fail('La imagen supera el máximo de 2 MB');
-            if ($f['error'] !== UPLOAD_ERR_OK) fail('No se pudo subir el archivo');
+            if (!in_array($destino, ['logo', 'banner'], true)) Response::error('Destino de imagen no válido');
+            if (!$f || $f['error'] === UPLOAD_ERR_NO_FILE) Response::error('Elige una imagen');
+            if ($f['error'] === UPLOAD_ERR_INI_SIZE || $f['error'] === UPLOAD_ERR_FORM_SIZE || $f['size'] > 2 * 1024 * 1024) Response::error('La imagen supera el máximo de 2 MB');
+            if ($f['error'] !== UPLOAD_ERR_OK) Response::error('No se pudo subir el archivo');
             $info = @getimagesize($f['tmp_name']);
             $ext = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_GIF => 'gif', IMAGETYPE_WEBP => 'webp'][$info[2] ?? 0] ?? null;
-            if (!$ext) fail('Formato no válido: usa JPG, PNG, GIF o WEBP');
+            if (!$ext) Response::error('Formato no válido: usa JPG, PNG, GIF o WEBP');
             $dir = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . $destino;
-            if (!is_dir($dir) && !@mkdir($dir, 0755, true)) fail("No se pudo crear la carpeta $destino (revisa permisos)", 500);
+            if (!is_dir($dir) && !@mkdir($dir, 0755, true)) Response::error("No se pudo crear la carpeta $destino (revisa permisos)", 500);
             $nombreArchivo = bin2hex(random_bytes(8)) . '.' . $ext;   // nombre aleatorio y extensión decidida por el servidor
-            if (!move_uploaded_file($f['tmp_name'], $dir . DIRECTORY_SEPARATOR . $nombreArchivo)) fail("No se pudo guardar la imagen (revisa permisos de $destino)", 500);
-            out(['ruta' => "$destino/$nombreArchivo"]);
+            if (!move_uploaded_file($f['tmp_name'], $dir . DIRECTORY_SEPARATOR . $nombreArchivo)) Response::error("No se pudo guardar la imagen (revisa permisos de $destino)", 500);
+            Response::json(['ruta' => "$destino/$nombreArchivo"]);
+});
 
-            /* ---------- Público: detalle de un producto ---------- */
-        case 'detalle_producto':
-            $catalogController->getProductDetail((int)$v('id_producto'));
+/* ---------- Público: detalle de un producto ---------- */
+$router->register('detalle_producto', fn() => $catalogController->getProductDetail((int)$v('id_producto')));
 
-        default:
-            fail('Acción no válida', 404);
-    }
+try {
+    $router->dispatch($a, $in);
 } catch (PDOException $e) {
     $i = $e->errorInfo ?? [];
-    if (($i[0] ?? '') === '45000')      fail($i[2] ?? 'Operación no permitida');          // mensajes de SIGNAL
-    if (($i[1] ?? 0) == 1062)           fail('Ya existe un registro con ese correo o nombre');
-    fail('Error de base de datos', 500);
+    if (($i[0] ?? '') === '45000')      Response::error($i[2] ?? 'Operación no permitida');          // mensajes de SIGNAL
+    if (($i[1] ?? 0) == 1062)           Response::error('Ya existe un registro con ese correo o nombre');
+    Response::error('Error de base de datos', 500);
 }

@@ -1,28 +1,36 @@
 <?php
 
+namespace App\Controllers;
+
+use App\Core\Response;
+use App\Models\Category;
+use App\Services\AuthService;
+use InvalidArgumentException;
+use RuntimeException;
+
 class CategoryAdminController
 {
     public function __construct(private Category $categories)
     {
     }
 
-    public function create(array $input): void
+    public function create(array $input): never
     {
-        needAdmin();
+        AuthService::needAdmin();
         try {
             $this->categories->create(
                 (string)($input['nombre'] ?? ''),
                 isset($input['descripcion']) ? (string)$input['descripcion'] : null
             );
         } catch (InvalidArgumentException | RuntimeException $e) {
-            fail($e->getMessage(), $e->getCode() ?: 400);
+            Response::error($e->getMessage(), $e->getCode() ?: 400);
         }
-        out();
+        Response::json();
     }
 
-    public function update(array $input): void
+    public function update(array $input): never
     {
-        needAdmin();
+        AuthService::needAdmin();
         try {
             $this->categories->update(
                 (int)($input['id_categoria'] ?? 0),
@@ -30,32 +38,32 @@ class CategoryAdminController
                 isset($input['descripcion']) ? (string)$input['descripcion'] : null
             );
         } catch (InvalidArgumentException | RuntimeException $e) {
-            fail($e->getMessage(), $e->getCode() ?: 400);
+            Response::error($e->getMessage(), $e->getCode() ?: 400);
         }
-        out();
+        Response::json();
     }
 
-    public function delete(int $categoryId): void
+    public function delete(int $categoryId): never
     {
-        needAdmin();
+        AuthService::needAdmin();
         $this->categories->softDelete($categoryId);
-        out();
+        Response::json();
     }
 
-    public function listDeleted(): void
+    public function listDeleted(): never
     {
-        needAdmin();
-        out(['data' => $this->categories->listDeleted()]);
+        AuthService::needAdmin();
+        Response::json(['data' => $this->categories->listDeleted()]);
     }
 
-    public function restore(int $categoryId): void
+    public function restore(int $categoryId): never
     {
-        needAdmin();
+        AuthService::needAdmin();
         try {
             $this->categories->restore($categoryId);
         } catch (RuntimeException $e) {
-            fail($e->getMessage(), $e->getCode() ?: 400);
+            Response::error($e->getMessage(), $e->getCode() ?: 400);
         }
-        out();
+        Response::json();
     }
 }
