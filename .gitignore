@@ -39,3 +39,4 @@ config.php
 !backend/database/
 !backend/database/migrations/
 !backend/database/migrations/*.sql
+!backend/src/Core/Config.php
