@@ -1,7 +1,0 @@
-ALTER TABLE usuario ADD COLUMN pais VARCHAR(100) NULL AFTER telefono;
-ALTER TABLE usuario ADD COLUMN ciudad VARCHAR(100) NULL AFTER pais;
-ALTER TABLE usuario ADD COLUMN barrio VARCHAR(100) NULL AFTER ciudad;
-
-ALTER TABLE pedido ADD COLUMN pais_envio VARCHAR(100) NULL AFTER direccion_envio;
-ALTER TABLE pedido ADD COLUMN ciudad_envio VARCHAR(100) NULL AFTER pais_envio;
-ALTER TABLE pedido ADD COLUMN barrio_envio VARCHAR(100) NULL AFTER ciudad_envio;

@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/PHP-8.1-777BB4?style=flat-square&logo=php&logoColor=white" alt="PHP Version">
+  <img src="https://img.shields.io/badge/PHP-7.4%20%2F%208.x-777BB4?style=flat-square&logo=php&logoColor=white" alt="PHP Version">
   <img src="https://img.shields.io/badge/Database-MySQL-4479A1?style=flat-square&logo=mysql&logoColor=white" alt="MySQL">
   <img src="https://img.shields.io/badge/Dependencies-Composer-885630?style=flat-square&logo=composer&logoColor=white" alt="Composer">
   <img src="https://img.shields.io/badge/Status-Activo-success?style=flat-square" alt="Status">
@@ -44,7 +44,7 @@ El proyecto se organiza en tres carpetas principales. Los puntos de entrada `ind
 
 Antes de iniciar, asegúrate de contar con lo siguiente:
 
-* Servidor web local (como Apache o Nginx) con **PHP >= 8.1**.
+* Servidor web local (como Apache o Nginx) con **PHP >= 7.4**.
 * **MySQL** o MariaDB.
 * **Composer** instalado para la gestión de dependencias.
 
