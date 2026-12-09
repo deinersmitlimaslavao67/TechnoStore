@@ -1,35 +1,17 @@
 <?php
 
-namespace App\Models;
+declare(strict_types=1);
+
+namespace App\Repository\Pdo;
 
 use App\Domain\Enum\OrderStatus;
-use PDO;
-use Throwable;
+use App\Repository\Contract\OrderRepositoryInterface;
 
 /**
- * Modelo de pedidos y sus líneas de detalle.
+ * Implementación PDO del repositorio de pedidos.
  */
-class Order
+class PdoOrderRepository extends BaseRepository implements OrderRepositoryInterface
 {
-    public function __construct(private PDO $db)
-    {
-    }
-
-    public function transaction(callable $callback): mixed
-    {
-        $this->db->beginTransaction();
-        try {
-            $result = $callback();
-            $this->db->commit();
-            return $result;
-        } catch (Throwable $e) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            throw $e;
-        }
-    }
-
     public function listByUser(int $userId): array
     {
         return $this->fetchAll(
@@ -185,27 +167,5 @@ class Order
         );
 
         return (float) ($row['t'] ?? 0);
-    }
-
-    private function fetchAll(string $sql, array $params = []): array
-    {
-        $st = $this->db->prepare($sql);
-        $st->execute($params);
-        $rows = $st->columnCount() ? $st->fetchAll() : [];
-        $st->closeCursor();
-        return $rows;
-    }
-
-    private function fetchOne(string $sql, array $params = []): ?array
-    {
-        $rows = $this->fetchAll($sql, $params);
-        return $rows[0] ?? null;
-    }
-
-    private function execute(string $sql, array $params = []): void
-    {
-        $st = $this->db->prepare($sql);
-        $st->execute($params);
-        $st->closeCursor();
     }
 }

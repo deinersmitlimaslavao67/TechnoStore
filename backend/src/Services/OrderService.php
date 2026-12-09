@@ -8,8 +8,9 @@ use App\Domain\Enum\PaymentMethod;
 use App\Domain\Enum\TransactionType;
 use App\Domain\ValueObject\Address;
 use App\Domain\ValueObject\Money;
-use App\Models\Cart;
-use App\Models\Order;
+use App\Repository\Contract\CartRepositoryInterface;
+use App\Repository\Contract\OrderRepositoryInterface;
+use App\Repository\Pdo\TransactionManager;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -20,8 +21,10 @@ use RuntimeException;
 class OrderService
 {
     public function __construct(
-        private Order $orders,
-        private Cart $carts
+        private OrderRepositoryInterface $orders,
+        private CartRepositoryInterface $carts,
+        private TransactionManager $transactions,
+        private WalletService $walletService
     ) {
     }
 
@@ -71,7 +74,7 @@ class OrderService
             throw new InvalidArgumentException('Elige un método de pago', 400);
         }
 
-        $paymentData = $this->orders->transaction(function () use ($cartId, $userId, $shippingAddress, $paymentMethod) {
+        $paymentData = $this->transactions->transaction(function () use ($cartId, $userId, $shippingAddress, $paymentMethod) {
             // Bloquea el pedido para evitar doble cobro ante peticiones concurrentes
             $orderRow = $this->orders->findForUpdate($cartId);
             if (!$orderRow || OrderStatus::tryFrom((string) ($orderRow['estado'] ?? '')) !== OrderStatus::Carrito) {
@@ -116,8 +119,8 @@ class OrderService
             }
 
             $total = Money::fromFloat($this->orders->calculateTotal($cartId));
-            $mov = WalletService::moverSaldo($userId, TransactionType::Pago->value, $total->amount, $cartId);
-            $comprobante = WalletService::emitirComprobante($cartId, $userId, $mov['id'], $total->amount);
+            $mov = $this->walletService->moverSaldo($userId, TransactionType::Pago->value, $total->amount, $cartId);
+            $comprobante = $this->walletService->emitirComprobante($cartId, $userId, $mov['id'], $total->amount);
 
             return [
                 'comprobante' => $comprobante,
@@ -132,7 +135,7 @@ class OrderService
 
     public function cancelByUser(int $orderId, int $userId): bool
     {
-        $this->orders->transaction(function () use ($orderId, $userId) {
+        $this->transactions->transaction(function () use ($orderId, $userId) {
             $orderRow = $this->orders->findForUpdate($orderId, $userId);
             if (!$orderRow) {
                 throw new RuntimeException('Pedido no encontrado', 404);
@@ -146,7 +149,7 @@ class OrderService
             $orderEntity->cancel();
             $this->orders->restoreStockForOrder($orderId);
             if ($orderEntity->paymentMethod === PaymentMethod::DineroDigital) {
-                WalletService::reembolsarPedido($orderId);
+                $this->walletService->reembolsarPedido($orderId);
             }
             $this->orders->updateStatus($orderId, $orderEntity->status->value);
         });
@@ -156,7 +159,7 @@ class OrderService
 
     public function changeStatusByAdmin(int $orderId, string $newStatus): bool
     {
-        $this->orders->transaction(function () use ($orderId, $newStatus) {
+        $this->transactions->transaction(function () use ($orderId, $newStatus) {
             $orderRow = $this->orders->findForUpdate($orderId);
             if (!$orderRow) {
                 throw new RuntimeException('Pedido no encontrado', 404);
@@ -176,7 +179,7 @@ class OrderService
             if ($orderEntity->status === OrderStatus::Cancelado) {
                 $this->orders->restoreStockForOrder($orderId);
                 if ($orderEntity->paymentMethod === PaymentMethod::DineroDigital) {
-                    WalletService::reembolsarPedido($orderId);
+                    $this->walletService->reembolsarPedido($orderId);
                 }
             }
 

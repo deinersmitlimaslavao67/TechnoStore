@@ -1,23 +1,17 @@
 <?php
 
-namespace App\Models;
+declare(strict_types=1);
 
-use App\Domain\Entity\Product as ProductEntity;
-use InvalidArgumentException;
-use PDO;
-use RuntimeException;
+namespace App\Repository\Pdo;
 
-class Product
+use App\Domain\Entity\Product;
+use App\Repository\Contract\ProductRepositoryInterface;
+
+/**
+ * Implementación PDO del repositorio de productos.
+ */
+class PdoProductRepository extends BaseRepository implements ProductRepositoryInterface
 {
-    public function __construct(private PDO $db)
-    {
-    }
-
-    public static function isSafeImageUrl(string $url): bool
-    {
-        return ProductEntity::isSafeImageUrl($url);
-    }
-
     public function getCatalog(): array
     {
         return $this->fetchAll(
@@ -57,6 +51,7 @@ class Product
     public function search(string $query): array
     {
         $pattern = '%' . trim($query) . '%';
+
         return $this->fetchAll(
             'SELECT p.id_producto, p.nombre, p.marca, c.nombre AS categoria,
                     p.precio, p.stock, p.imagen_url, p.destacado
@@ -92,16 +87,20 @@ class Product
         return $this->fetchOne('CALL sp_obtener_producto(?)', [$id]);
     }
 
-    public function create(array $data): void
+    public function create(Product $product): void
     {
-        $params = $this->validatePayload($data);
-        $this->execute('CALL sp_crear_producto(?,?,?,?,?,?,?,?,?)', $params);
+        $this->execute(
+            'CALL sp_crear_producto(?,?,?,?,?,?,?,?,?)',
+            $this->toStoredProcedureParams($product)
+        );
     }
 
-    public function update(int $id, array $data): void
+    public function update(int $id, Product $product): void
     {
-        $params = $this->validatePayload($data);
-        $this->execute('CALL sp_actualizar_producto(?,?,?,?,?,?,?,?,?,?)', array_merge([$id], $params));
+        $this->execute(
+            'CALL sp_actualizar_producto(?,?,?,?,?,?,?,?,?,?)',
+            array_merge([$id], $this->toStoredProcedureParams($product))
+        );
     }
 
     public function softDelete(int $id): void
@@ -126,76 +125,37 @@ class Product
         );
     }
 
-    public function restore(int $id): void
+    public function findDeletedCategoryStatus(int $id): ?array
     {
-        $row = $this->fetchOne(
+        return $this->fetchOne(
             'SELECT c.activa
              FROM producto p
              JOIN categoria c ON c.id_categoria = p.id_categoria
              WHERE p.id_producto = ? AND p.activo = FALSE',
             [$id]
         );
-        if (!$row) {
-            throw new RuntimeException('Producto no encontrado entre los eliminados', 404);
-        }
-        if (!(int)$row['activa']) {
-            throw new RuntimeException('Primero restaura la categoría de este producto', 400);
-        }
+    }
+
+    public function restore(int $id): void
+    {
         $this->execute('UPDATE producto SET activo = TRUE WHERE id_producto = ?', [$id]);
     }
 
-    private function validatePayload(array $data): array
+    /**
+     * @return array<int, mixed>
+     */
+    private function toStoredProcedureParams(Product $product): array
     {
-        $clean = static fn(string $key, string $default = ''): string =>
-            isset($data[$key]) ? trim((string)$data[$key]) : $default;
-
-        $nombre = $clean('nombre');
-        $precio = $clean('precio', '0');
-        $stock = (int)$clean('stock');
-        $imagenUrl = $clean('imagen_url');
-
-        if ($nombre === '' || (float)$precio < 0 || $stock < 0) {
-            throw new InvalidArgumentException('Revisa nombre, precio y stock', 400);
-        }
-        if ($imagenUrl !== '' && !self::isSafeImageUrl($imagenUrl)) {
-            throw new InvalidArgumentException(
-                'La imagen debe ser una ruta como img/foto.jpg o una URL http(s) sin espacios',
-                400
-            );
-        }
-
         return [
-            (int)$clean('id_categoria'),
-            $nombre,
-            $clean('marca') ?: null,
-            $clean('descripcion') ?: null,
-            $clean('especificaciones') ?: null,
-            $precio,
-            $stock,
-            $imagenUrl ?: null,
-            $clean('destacado') ? 1 : 0,
+            $product->categoryId,
+            $product->name,
+            $product->brand,
+            $product->description,
+            $product->specifications,
+            number_format($product->price->amount, 2, '.', ''),
+            $product->stock,
+            $product->imageUrl,
+            $product->featured ? 1 : 0,
         ];
-    }
-
-    private function fetchAll(string $sql, array $params = []): array
-    {
-        $st = $this->db->prepare($sql);
-        $st->execute($params);
-        $rows = $st->columnCount() ? $st->fetchAll() : [];
-        $st->closeCursor();
-        return $rows;
-    }
-
-    private function fetchOne(string $sql, array $params = []): ?array
-    {
-        $rows = $this->fetchAll($sql, $params);
-        return $rows[0] ?? null;
-    }
-
-    private function execute(string $sql, array $params = []): void
-    {
-        $st = $this->db->prepare($sql);
-        $st->execute($params);
-        $st->closeCursor();
     }
 }

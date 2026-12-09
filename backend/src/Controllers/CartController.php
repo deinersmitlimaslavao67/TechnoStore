@@ -3,16 +3,15 @@
 namespace App\Controllers;
 
 use App\Core\Response;
-use App\Models\Cart;
+use App\Repository\Contract\CartRepositoryInterface;
 use App\Services\AuthService;
-use RuntimeException;
 
 /**
  * Controlador del carrito de compras del usuario autenticado.
  */
 class CartController
 {
-    public function __construct(private Cart $carts)
+    public function __construct(private CartRepositoryInterface $carts)
     {
     }
 
@@ -48,12 +47,25 @@ class CartController
         $productId = (int) ($input['id_producto'] ?? 0);
         $quantity  = (int) ($input['cantidad'] ?? 0);
 
-        try {
-            $this->carts->updateItemQuantity((int) $user['id_usuario'], $productId, $quantity);
-        } catch (RuntimeException $e) {
-            Response::error($e->getMessage(), (int) $e->getCode() ?: 400);
+        $cartId = $this->carts->findActiveCartId((int) $user['id_usuario']);
+        if (!$cartId) {
+            Response::error('Tu carrito está vacío');
         }
 
+        if ($quantity <= 0) {
+            $this->carts->removeItem($cartId, $productId);
+            Response::json();
+        }
+
+        $stock = $this->carts->findActiveProductStock($productId);
+        if ($stock === null) {
+            Response::error('El producto ya no está disponible');
+        }
+        if ($quantity > $stock) {
+            Response::error("Solo hay $stock unidades disponibles");
+        }
+
+        $this->carts->updateItemQuantity($cartId, $productId, $quantity);
         Response::json();
     }
 
