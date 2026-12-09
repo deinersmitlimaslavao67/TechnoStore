@@ -150,7 +150,7 @@ describe('ES6 Frontend Views (delegation and shared CartStore)', () => {
     expect(elements['#dBody'].innerHTML).toContain('data-action="cart-inc"');
     expect(elements['#dBody'].innerHTML).toContain('data-action="cart-dec"');
 
-    elements['#dBody'].dispatchEvent({
+    elements['#drawer'].dispatchEvent({
       type: 'click',
       target: {
         closest: sel => (sel === '[data-action]'
@@ -160,7 +160,7 @@ describe('ES6 Frontend Views (delegation and shared CartStore)', () => {
     });
     expect(onQuantity).toHaveBeenCalledWith(9, 3);
 
-    elements['#dBody'].dispatchEvent({
+    elements['#drawer'].dispatchEvent({
       type: 'click',
       target: {
         closest: sel => (sel === '[data-action]'
