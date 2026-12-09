@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domain\Enum\OrderStatus;
 use PDO;
 use RuntimeException;
 
@@ -17,12 +18,12 @@ class Cart
     public function findActiveCartId(int $userId): ?int
     {
         $row = $this->fetchOne(
-            "SELECT id_pedido
+            'SELECT id_pedido
              FROM pedido
-             WHERE id_usuario = ? AND estado = 'CARRITO'
+             WHERE id_usuario = ? AND estado = ?
              ORDER BY id_pedido DESC
-             LIMIT 1",
-            [$userId]
+             LIMIT 1',
+            [$userId, OrderStatus::Carrito->value]
         );
 
         return $row ? (int) $row['id_pedido'] : null;
@@ -31,15 +32,15 @@ class Cart
     public function getItems(int $userId): array
     {
         return $this->fetchAll(
-            "SELECT d.id_detalle, p.id_producto, p.nombre, p.marca, p.imagen_url, c.nombre AS categoria,
+            'SELECT d.id_detalle, p.id_producto, p.nombre, p.marca, p.imagen_url, c.nombre AS categoria,
                     p.precio, p.stock, d.cantidad, (d.cantidad * p.precio) AS subtotal
              FROM pedido pe
              JOIN detalle_pedido d ON d.id_pedido = pe.id_pedido
              JOIN producto p ON p.id_producto = d.id_producto
              JOIN categoria c ON c.id_categoria = p.id_categoria
-             WHERE pe.id_usuario = ? AND pe.estado = 'CARRITO'
-             ORDER BY d.id_detalle",
-            [$userId]
+             WHERE pe.id_usuario = ? AND pe.estado = ?
+             ORDER BY d.id_detalle',
+            [$userId, OrderStatus::Carrito->value]
         );
     }
 

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Core\Database;
+use App\Domain\Enum\Role;
 use PDO;
 use RuntimeException;
 
@@ -15,7 +16,7 @@ class User
     public string $nombre = '';
     public string $apellido = '';
     public string $correo = '';
-    public string $rol = 'CLIENTE';
+    public string $rol;
     public ?string $telefono = null;
     public ?string $direccion = null;
     public ?string $pais = null;
@@ -31,7 +32,7 @@ class User
         $this->nombre = (string) ($data['nombre'] ?? '');
         $this->apellido = (string) ($data['apellido'] ?? '');
         $this->correo = (string) ($data['correo'] ?? '');
-        $this->rol = (string) ($data['rol'] ?? 'CLIENTE');
+        $this->rol = (string) ($data['rol'] ?? Role::Cliente->value);
         $this->telefono = $data['telefono'] ?? null;
         $this->direccion = $data['direccion'] ?? null;
         $this->pais = $data['pais'] ?? null;

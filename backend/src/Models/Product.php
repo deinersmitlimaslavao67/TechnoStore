@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domain\Entity\Product as ProductEntity;
 use InvalidArgumentException;
 use PDO;
 use RuntimeException;
@@ -14,10 +15,7 @@ class Product
 
     public static function isSafeImageUrl(string $url): bool
     {
-        return mb_strlen($url) <= 255 && (
-            preg_match('#^https?://[^\s"\'()<>\\\\]+$#i', $url) === 1 ||
-            preg_match('#^(?!/)[A-Za-z0-9_\-./%]+$#', $url) === 1
-        );
+        return ProductEntity::isSafeImageUrl($url);
     }
 
     public function getCatalog(): array
