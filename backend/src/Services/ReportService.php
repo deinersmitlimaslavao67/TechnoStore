@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Domain\Enum\OrderStatus;
+use App\Domain\Enum\Role;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -13,17 +15,22 @@ use PDO;
 class ReportService
 {
     private const PRECIO_EXPR = 'COALESCE(d.precio_unitario, pr.precio)';
-    private const ESTADOS_COMPRA = "'PENDIENTE','PAGADO','ENVIADO','ENTREGADO'";
-
-    /** @var array<string, array{0: string, 1: string, 2: string}> */
-    private const REPORTES_POR_ESTADO = [
-        'pedidos_entregados' => ['ENTREGADO', 'Pedidos_Entregados', 'Pedidos entregados'],
-        'pedidos_pendientes' => ['PENDIENTE', 'Pedidos_Pendientes', 'Pedidos pendientes'],
-        'pedidos_enviados'   => ['ENVIADO',   'Pedidos_Enviados',   'Pedidos enviados'],
-    ];
 
     public function __construct(private PDO $db)
     {
+    }
+
+    /**
+     * @return array{0: OrderStatus, 1: string, 2: string}|null
+     */
+    private function statusReportConfig(string $type): ?array
+    {
+        return match ($type) {
+            'pedidos_entregados' => [OrderStatus::Entregado, 'Pedidos_Entregados', 'Pedidos entregados'],
+            'pedidos_pendientes' => [OrderStatus::Pendiente, 'Pedidos_Pendientes', 'Pedidos pendientes'],
+            'pedidos_enviados'   => [OrderStatus::Enviado,   'Pedidos_Enviados',   'Pedidos enviados'],
+            default => null,
+        };
     }
 
     /**
@@ -32,10 +39,11 @@ class ReportService
     public function buildReport(string $type): array
     {
         $excel = new XlsxExporter();
+        $statusConfig = $this->statusReportConfig($type);
 
-        if (isset(self::REPORTES_POR_ESTADO[$type])) {
-            [$estado, $archivo, $hoja] = self::REPORTES_POR_ESTADO[$type];
-            $this->populateOrdersByStatus($excel, $estado, $hoja);
+        if ($statusConfig !== null) {
+            [$estado, $archivo, $hoja] = $statusConfig;
+            $this->populateOrdersByStatus($excel, $estado->value, $hoja);
             $baseName = 'Reporte_' . $archivo;
         } elseif ($type === 'usuarios_con_pedidos') {
             $this->populateUsersWithOrders($excel);
@@ -117,12 +125,15 @@ class ReportService
 
     private function populateUsersWithOrders(XlsxExporter $excel): void
     {
+        $cancelado = OrderStatus::Cancelado->value;
+        $carrito = OrderStatus::Carrito->value;
+
         $rows = $this->query(
             'SELECT u.id_usuario, u.nombre, u.apellido, u.correo, u.telefono, u.rol,
                     IF(u.activo, "Activo", "Eliminado") AS estado_cuenta,
                     COUNT(*) AS pedidos_realizados,
-                    SUM(t.estado = "CANCELADO") AS cancelados,
-                    COALESCE(SUM(CASE WHEN t.estado <> "CANCELADO" THEN t.total ELSE 0 END), 0) AS total_comprado,
+                    SUM(t.estado = ?) AS cancelados,
+                    COALESCE(SUM(CASE WHEN t.estado <> ? THEN t.total ELSE 0 END), 0) AS total_comprado,
                     MAX(t.fecha_creacion) AS ultimo_pedido
                FROM usuario u
                JOIN (SELECT pe.id_pedido, pe.id_usuario, pe.estado, pe.fecha_creacion,
@@ -130,10 +141,11 @@ class ReportService
                        FROM pedido pe
                        LEFT JOIN detalle_pedido d ON d.id_pedido = pe.id_pedido
                        LEFT JOIN producto pr ON pr.id_producto = d.id_producto
-                      WHERE pe.estado <> "CARRITO"
+                      WHERE pe.estado <> ?
                       GROUP BY pe.id_pedido, pe.id_usuario, pe.estado, pe.fecha_creacion) t ON t.id_usuario = u.id_usuario
               GROUP BY u.id_usuario, u.nombre, u.apellido, u.correo, u.telefono, u.rol, u.activo
-              ORDER BY pedidos_realizados DESC, total_comprado DESC, u.nombre'
+              ORDER BY pedidos_realizados DESC, total_comprado DESC, u.nombre',
+            [$cancelado, $cancelado, $carrito]
         );
 
         $columns = [
@@ -155,13 +167,17 @@ class ReportService
 
     private function populateUsersWithoutOrders(XlsxExporter $excel): void
     {
+        $carrito = OrderStatus::Carrito->value;
+        $cliente = Role::Cliente->value;
+
         $rows = $this->query(
             'SELECT u.id_usuario, u.nombre, u.apellido, u.correo, u.telefono, u.direccion, u.fecha_registro,
-                    IF(EXISTS (SELECT 1 FROM pedido c WHERE c.id_usuario = u.id_usuario AND c.estado = "CARRITO"), "Sí", "No") AS carrito_abierto
+                    IF(EXISTS (SELECT 1 FROM pedido c WHERE c.id_usuario = u.id_usuario AND c.estado = ?), "Sí", "No") AS carrito_abierto
                FROM usuario u
-              WHERE u.rol = "CLIENTE" AND u.activo = TRUE
-                AND NOT EXISTS (SELECT 1 FROM pedido pe WHERE pe.id_usuario = u.id_usuario AND pe.estado <> "CARRITO")
-              ORDER BY u.fecha_registro DESC, u.id_usuario DESC'
+              WHERE u.rol = ? AND u.activo = TRUE
+                AND NOT EXISTS (SELECT 1 FROM pedido pe WHERE pe.id_usuario = u.id_usuario AND pe.estado <> ?)
+              ORDER BY u.fecha_registro DESC, u.id_usuario DESC',
+            [$carrito, $cliente, $carrito]
         );
 
         $columns = [
@@ -193,12 +209,18 @@ class ReportService
             ['Estado', 'estado_producto', 'texto'],
         ];
 
+        $purchasedValues = array_map(
+            static fn(OrderStatus $status): string => $status->value,
+            OrderStatus::purchasedCases()
+        );
+        $placeholders = implode(',', array_fill(0, count($purchasedValues), '?'));
+
         $ventas = '(SELECT d.id_producto, SUM(d.cantidad) AS unidades, COUNT(DISTINCT d.id_pedido) AS pedidos,
                            SUM(d.cantidad * ' . self::PRECIO_EXPR . ') AS ingresos
                       FROM detalle_pedido d
                       JOIN pedido pe ON pe.id_pedido = d.id_pedido
                       JOIN producto pr ON pr.id_producto = d.id_producto
-                     WHERE pe.estado IN (' . self::ESTADOS_COMPRA . ')
+                     WHERE pe.estado IN (' . $placeholders . ')
                      GROUP BY d.id_producto)';
 
         $mas = $this->query(
@@ -209,7 +231,8 @@ class ReportService
                JOIN categoria c ON c.id_categoria = pr.id_categoria
                JOIN ' . $ventas . ' v ON v.id_producto = pr.id_producto
               ORDER BY v.unidades DESC, v.ingresos DESC, pr.nombre
-              LIMIT 10'
+              LIMIT 10',
+            $purchasedValues
         );
 
         $menos = $this->query(
@@ -223,7 +246,8 @@ class ReportService
                LEFT JOIN ' . $ventas . ' v ON v.id_producto = pr.id_producto
               WHERE pr.activo = TRUE
               ORDER BY unidades_vendidas ASC, pr.nombre
-              LIMIT 10'
+              LIMIT 10',
+            $purchasedValues
         );
 
         $sumar = ['unidades_vendidas', 'pedidos', 'ingresos'];

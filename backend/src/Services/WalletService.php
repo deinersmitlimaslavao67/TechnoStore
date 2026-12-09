@@ -4,6 +4,9 @@ namespace App\Services;
 
 use App\Core\Database;
 use App\Core\Response;
+use App\Domain\Enum\PaymentMethod;
+use App\Domain\Enum\TransactionType;
+use App\Domain\ValueObject\Money;
 use LogicException;
 use PDO;
 use RuntimeException;
@@ -14,8 +17,12 @@ use Throwable;
  */
 class WalletService
 {
-    public const METODO_DIGITAL = 'Dinero digital';
-    public const RECARGA_MAX    = 10000000;
+    public const RECARGA_MAX = 10000000;
+
+    public static function digitalPaymentMethod(): PaymentMethod
+    {
+        return PaymentMethod::DineroDigital;
+    }
 
     private static function pdo(): PDO
     {
@@ -64,7 +71,8 @@ class WalletService
      */
     public static function moverSaldo(int $userId, string $tipo, float $monto, ?int $idPedido = null): array
     {
-        if (!in_array($tipo, ['RECARGA', 'PAGO', 'REEMBOLSO'], true)) {
+        $txType = TransactionType::tryFrom($tipo);
+        if ($txType === null) {
             throw new LogicException('Tipo de movimiento inválido');
         }
         $monto = round($monto, 2);
@@ -78,11 +86,11 @@ class WalletService
         }
 
         $antes = (float) $fila['saldo_digital'];
-        $delta = $tipo === 'PAGO' ? -$monto : $monto;
+        $delta = $txType->isDebit() ? -$monto : $monto;
         if (round($antes + $delta, 2) < 0) {
             throw new RuntimeException(
-                'Saldo digital insuficiente: tienes $' . number_format($antes, 0, ',', '.')
-                . ' y el pedido cuesta $' . number_format($monto, 0, ',', '.')
+                'Saldo digital insuficiente: tienes ' . Money::fromFloat($antes)->formatCop()
+                . ' y el pedido cuesta ' . Money::fromFloat($monto)->formatCop()
             );
         }
 
@@ -91,7 +99,7 @@ class WalletService
 
         self::query(
             'INSERT INTO transaccion_digital (id_usuario, id_pedido, tipo, monto, saldo_anterior, saldo_posterior) VALUES (?,?,?,?,?,?)',
-            [$userId, $idPedido, $tipo, $monto, $antes, $despues]
+            [$userId, $idPedido, $txType->value, $monto, $antes, $despues]
         );
 
         return [
@@ -116,7 +124,7 @@ class WalletService
             Response::error('La recarga máxima por operación es $' . number_format(self::RECARGA_MAX, 0, ',', '.'));
         }
 
-        return self::transaction(fn() => self::moverSaldo($userId, 'RECARGA', $monto));
+        return self::transaction(fn() => self::moverSaldo($userId, TransactionType::Recarga->value, $monto));
     }
 
     public static function emitirComprobante(int $idPedido, int $userId, int $idTransaccion, float $monto): string
@@ -134,16 +142,16 @@ class WalletService
     public static function reembolsarPedido(int $idPedido): void
     {
         $pago = self::query(
-            "SELECT id_usuario, monto FROM transaccion_digital WHERE id_pedido = ? AND tipo = 'PAGO' LIMIT 1",
-            [$idPedido]
+            'SELECT id_usuario, monto FROM transaccion_digital WHERE id_pedido = ? AND tipo = ? LIMIT 1',
+            [$idPedido, TransactionType::Pago->value]
         )[0] ?? null;
         if (!$pago) {
             return;
         }
-        if (!empty(self::query("SELECT 1 FROM transaccion_digital WHERE id_pedido = ? AND tipo = 'REEMBOLSO'", [$idPedido]))) {
+        if (!empty(self::query('SELECT 1 FROM transaccion_digital WHERE id_pedido = ? AND tipo = ?', [$idPedido, TransactionType::Reembolso->value]))) {
             return;
         }
-        self::moverSaldo((int) $pago['id_usuario'], 'REEMBOLSO', (float) $pago['monto'], $idPedido);
+        self::moverSaldo((int) $pago['id_usuario'], TransactionType::Reembolso->value, (float) $pago['monto'], $idPedido);
     }
 
     public static function getMovimientos(int $userId): array

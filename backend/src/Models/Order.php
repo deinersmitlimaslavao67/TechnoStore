@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domain\Enum\OrderStatus;
 use PDO;
 use Throwable;
 
@@ -48,7 +49,7 @@ class Order
     public function listAllForAdmin(): array
     {
         return $this->fetchAll(
-            "SELECT pe.id_pedido, pe.estado, pe.fecha_creacion, pe.fecha_compra, pe.metodo_pago,
+            'SELECT pe.id_pedido, pe.estado, pe.fecha_creacion, pe.fecha_compra, pe.metodo_pago,
                     pe.pais_envio, pe.ciudad_envio, pe.barrio_envio, pe.direccion_envio,
                     u.nombre, u.apellido, u.correo, u.telefono,
                     (SELECT COALESCE(SUM(d.cantidad * COALESCE(d.precio_unitario, pr.precio)), 0)
@@ -57,8 +58,9 @@ class Order
                       WHERE d.id_pedido = pe.id_pedido) AS total
              FROM pedido pe
              JOIN usuario u ON u.id_usuario = pe.id_usuario
-             WHERE pe.estado <> 'CARRITO'
-             ORDER BY pe.fecha_creacion DESC, pe.id_pedido DESC"
+             WHERE pe.estado <> ?
+             ORDER BY pe.fecha_creacion DESC, pe.id_pedido DESC',
+            [OrderStatus::Carrito->value]
         );
     }
 

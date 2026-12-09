@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Core\Response;
+use App\Domain\Enum\Role;
 use App\Services\AuthService;
 use App\Services\ReportService;
 use InvalidArgumentException;
@@ -25,7 +26,7 @@ class ReportController
         if (!$user) {
             Response::error('Debes iniciar sesión para descargar reportes', 401);
         }
-        if (($user['rol'] ?? '') !== 'ADMINISTRADOR') {
+        if (($user['rol'] ?? '') !== Role::Administrador->value) {
             Response::error('Solo para administradores', 403);
         }
 

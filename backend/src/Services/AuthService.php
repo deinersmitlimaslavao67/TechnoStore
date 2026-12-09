@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Core\Response;
+use App\Domain\Enum\Role;
 use App\Models\User;
 use RuntimeException;
 
@@ -28,7 +29,7 @@ class AuthService
     public static function needAdmin(): array
     {
         $user = self::needAuth();
-        if (($user['rol'] ?? '') !== 'ADMINISTRADOR') {
+        if (($user['rol'] ?? '') !== Role::Administrador->value) {
             Response::error('Solo para administradores', 403);
         }
         return $user;
@@ -156,7 +157,7 @@ class AuthService
             'nombre'     => $nombre,
             'apellido'   => $apellido,
             'correo'     => $correo,
-            'rol'        => 'CLIENTE',
+            'rol'        => Role::Cliente->value,
         ]);
     }
 

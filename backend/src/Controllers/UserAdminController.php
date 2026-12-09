@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Core\Response;
+use App\Domain\Enum\Role;
 use App\Models\User;
 use App\Services\AuthService;
 
@@ -34,7 +35,7 @@ class UserAdminController
         if (!$objetivo) {
             Response::error('Usuario no encontrado', 404);
         }
-        if ($objetivo['rol'] !== 'CLIENTE') {
+        if ($objetivo['rol'] !== Role::Cliente->value) {
             Response::error('No puedes cambiar el rol de otro administrador', 403);
         }
 
@@ -54,7 +55,7 @@ class UserAdminController
         if (!$objetivo) {
             Response::error('Usuario no encontrado', 404);
         }
-        if ($objetivo['rol'] !== 'CLIENTE') {
+        if ($objetivo['rol'] !== Role::Cliente->value) {
             Response::error('No puedes eliminar otra cuenta de administrador', 403);
         }
 

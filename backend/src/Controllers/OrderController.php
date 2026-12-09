@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Core\Response;
+use App\Domain\Enum\Role;
 use App\Services\AuthService;
 use App\Services\OrderService;
 use InvalidArgumentException;
@@ -27,7 +28,7 @@ class OrderController
     {
         $user = AuthService::needAuth();
         $orderId = (int) ($input['id_pedido'] ?? 0);
-        $isAdmin = ($user['rol'] ?? '') === 'ADMINISTRADOR';
+        $isAdmin = ($user['rol'] ?? '') === Role::Administrador->value;
 
         try {
             $items = $this->orderService->getOrderDetail($orderId, (int) $user['id_usuario'], $isAdmin);

@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Core\Response;
+use App\Domain\Enum\Role;
 use App\Services\AuthService;
 use App\Services\WalletService;
 
@@ -27,7 +28,7 @@ class WalletController
         // el cliente se recarga a sí mismo; el administrador puede recargar a otro usuario (id_usuario)
         $u = AuthService::needAuth();
         $targetParam = self::param($params, 'id_usuario');
-        $dest = (($u['rol'] ?? '') === 'ADMINISTRADOR' && $targetParam !== '')
+        $dest = (($u['rol'] ?? '') === Role::Administrador->value && $targetParam !== '')
             ? (int) $targetParam
             : (int) $u['id_usuario'];
 
@@ -45,7 +46,7 @@ class WalletController
     {
         $u = AuthService::needAuth();
         $idPedido = (int) self::param($params, 'id_pedido', '0');
-        $isAdmin  = ($u['rol'] ?? '') === 'ADMINISTRADOR';
+        $isAdmin  = ($u['rol'] ?? '') === Role::Administrador->value;
         Response::json(['data' => WalletService::getComprobante($idPedido, (int) $u['id_usuario'], $isAdmin)]);
     }
 }
