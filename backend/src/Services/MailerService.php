@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Core\Config;
 use App\Domain\Enum\OrderStatus;
 use PDO;
 use PHPMailer\PHPMailer\PHPMailer;
@@ -14,8 +15,11 @@ use Throwable;
  */
 class MailerService
 {
-    public function __construct(private PDO $db)
+    private Config $config;
+
+    public function __construct(private PDO $db, ?Config $config = null)
     {
+        $this->config = $config ?? Config::fromEnv();
     }
 
     /**
@@ -58,7 +62,7 @@ class MailerService
 
     private function isSmtpConfigured(string $context): bool
     {
-        if (!defined('MAIL_ENABLED') || !MAIL_ENABLED) {
+        if (!$this->config->mailEnabled) {
             error_log("[$context] El correo está desactivado; configura MAIL_ENABLED y las credenciales SMTP.");
             return false;
         }
@@ -67,13 +71,13 @@ class MailerService
             return false;
         }
         if (
-            MAIL_HOST === '' || MAIL_PORT < 1 || MAIL_PORT > 65535
-            || MAIL_USER === '' || MAIL_PASS === '' || MAIL_FROM === ''
+            $this->config->mailHost === '' || $this->config->mailPort < 1 || $this->config->mailPort > 65535
+            || $this->config->mailUser === '' || $this->config->mailPass === '' || $this->config->mailFrom === ''
         ) {
             error_log("[$context] Configuración SMTP incompleta o inválida; revisa MAIL_HOST, MAIL_PORT, MAIL_USER, MAIL_PASS y MAIL_FROM.");
             return false;
         }
-        if (!in_array(MAIL_ENCRYPTION, ['tls', 'ssl'], true)) {
+        if (!in_array($this->config->mailEncryption, ['tls', 'ssl'], true)) {
             error_log("[$context] MAIL_ENCRYPTION debe ser tls o ssl.");
             return false;
         }
@@ -84,21 +88,21 @@ class MailerService
     {
         $m = new PHPMailer(true);
         $m->isSMTP();
-        $m->Host       = MAIL_HOST;
+        $m->Host       = $this->config->mailHost;
         $m->SMTPAuth   = true;
-        $m->Username   = MAIL_USER;
-        $m->Password   = MAIL_PASS;
-        $m->SMTPSecure = MAIL_ENCRYPTION === 'ssl' ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
-        $m->Port       = MAIL_PORT;
+        $m->Username   = $this->config->mailUser;
+        $m->Password   = $this->config->mailPass;
+        $m->SMTPSecure = $this->config->mailEncryption === 'ssl' ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
+        $m->Port       = $this->config->mailPort;
         $m->Timeout    = 10;
         $m->CharSet    = 'UTF-8';
-        $m->setFrom(MAIL_FROM, $senderName !== '' ? $senderName : MAIL_FROM_NAME);
+        $m->setFrom($this->config->mailFrom, $senderName !== '' ? $senderName : $this->config->mailFromName);
         return $m;
     }
 
     public function sendPasswordRecovery(string $correo, string $nombre, string $url): bool
     {
-        if (!defined('MAIL_ENABLED') || !MAIL_ENABLED) {
+        if (!$this->config->mailEnabled) {
             error_log('[enviarRecuperacionPassword] El correo está desactivado; configura MAIL_ENABLED y las credenciales SMTP.');
             return false;
         }
@@ -108,10 +112,10 @@ class MailerService
         }
 
         try {
-            $m = $this->createConfiguredMailer(MAIL_FROM_NAME);
+            $m = $this->createConfiguredMailer($this->config->mailFromName);
             $m->addAddress($correo, $nombre);
             $m->isHTML(true);
-            $m->Subject = 'Restablece tu contraseña - ' . MAIL_FROM_NAME;
+            $m->Subject = 'Restablece tu contraseña - ' . $this->config->mailFromName;
             $m->Body = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#111827">'
                 . '<h2>Restablece tu contraseña</h2><p>Hola ' . $this->h($nombre) . ', recibimos una solicitud para cambiar la contraseña de tu cuenta.</p>'
                 . '<p><a href="' . $this->h($url) . '" style="display:inline-block;padding:12px 18px;background:#1f4e79;color:#fff;text-decoration:none;border-radius:6px">Crear nueva contraseña</a></p>'
@@ -132,10 +136,10 @@ class MailerService
         }
 
         try {
-            $m = $this->createConfiguredMailer(MAIL_FROM_NAME);
+            $m = $this->createConfiguredMailer($this->config->mailFromName);
             $m->addAddress($correo, $nombre);
             $m->isHTML(true);
-            $m->Subject = 'Restablece tu contraseña de ' . MAIL_FROM_NAME;
+            $m->Subject = 'Restablece tu contraseña de ' . $this->config->mailFromName;
             $m->Body = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px;color:#172033">'
                 . '<h2>Restablece tu contraseña</h2><p>Hola ' . $this->h($nombre) . ',</p>'
                 . '<p>Recibimos una solicitud para cambiar la contraseña de tu cuenta.</p>'
@@ -179,7 +183,7 @@ class MailerService
                  WHERE d.id_pedido = ? ORDER BY d.id_detalle',
                 [$idPedido]
             );
-            $tienda = $this->fetchRows('SELECT nombre_tienda FROM personalizacion_tienda ORDER BY id_personalizacion DESC LIMIT 1')[0]['nombre_tienda'] ?? MAIL_FROM_NAME;
+            $tienda = $this->fetchRows('SELECT nombre_tienda FROM personalizacion_tienda ORDER BY id_personalizacion DESC LIMIT 1')[0]['nombre_tienda'] ?? $this->config->mailFromName;
 
             [$titulo, $color, $mensaje] = $meta;
             $total = 0;

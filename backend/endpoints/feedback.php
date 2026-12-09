@@ -5,39 +5,26 @@ declare(strict_types=1);
 session_start();
 header('Content-Type: application/json; charset=utf-8');
 
-require_once __DIR__ . '/../config/config.php';
+require_once __DIR__ . '/../src/autoload.php';
 
 use App\Controllers\FeedbackController;
-use App\Core\Database;
+use App\Core\Container;
 use App\Core\ExceptionHandler;
 use App\Core\Response;
 use App\Core\Router;
-use App\Repository\Pdo\FeedbackRepository;
-use App\Services\AuthService;
-use App\Services\FeedbackService;
-use App\Services\MailerService;
 
-$db = Database::getConnection();
-if (!($db instanceof PDO)) {
-    Response::error('No se pudo conectar con la base de datos.', 500);
-}
-
-$feedbackController = new FeedbackController(
-    new FeedbackService(new FeedbackRepository($db)),
-    new AuthService(new MailerService($db))
-);
-
+$container = Container::bootstrap();
+$router = $container->get(Router::class);
 $action = (string) ($_GET['action'] ?? '');
 $method = (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET');
 
-$router = new Router();
-$router->register('list', function () use ($method, $feedbackController) {
+$router->register('list', static function () use ($method, $container): void {
     if ($method !== 'GET') {
         Response::error('Método no permitido.', 405);
     }
-    $feedbackController->list();
+    $container->get(FeedbackController::class)->list();
 });
-$router->register('submit', function () use ($method, $feedbackController) {
+$router->register('submit', static function () use ($method, $container): void {
     if ($method !== 'POST') {
         Response::error('Método no permitido.', 405);
     }
@@ -45,9 +32,9 @@ $router->register('submit', function () use ($method, $feedbackController) {
     if (!is_array($input)) {
         Response::error('Solicitud no válida.', 400);
     }
-    $feedbackController->submit($input);
+    $container->get(FeedbackController::class)->submit($input);
 });
-$router->register('status', function () use ($method, $feedbackController) {
+$router->register('status', static function () use ($method, $container): void {
     if ($method !== 'POST') {
         Response::error('Método no permitido.', 405);
     }
@@ -55,7 +42,7 @@ $router->register('status', function () use ($method, $feedbackController) {
     if (!is_array($input)) {
         Response::error('Solicitud no válida.', 400);
     }
-    $feedbackController->updateStatus($input);
+    $container->get(FeedbackController::class)->updateStatus($input);
 });
 
-(new ExceptionHandler())->run(fn() => $router->dispatch($action));
+$container->get(ExceptionHandler::class)->run(static fn() => $router->dispatch($action));

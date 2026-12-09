@@ -13,4 +13,4 @@ CREATE TABLE IF NOT EXISTS feedback_reportes (
         ON UPDATE CASCADE ON DELETE RESTRICT,
     INDEX idx_feedback_estado_fecha (estado, fecha_creacion),
     INDEX idx_feedback_usuario_fecha (id_usuario, fecha_creacion)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
