@@ -21,6 +21,16 @@ class XlsxWriter extends XlsxExporter
 
     public function enviar(string $nombreArchivo): void
     {
-        $this->send($nombreArchivo);
+        $binary = $this->exportBinary();
+        $safeName = preg_replace('/[^A-Za-z0-9_.-]/', '_', $nombreArchivo);
+
+        if (!headers_sent()) {
+            header('Content-Type: ' . $this->contentType());
+            header('Content-Disposition: attachment; filename="' . $safeName . '"');
+            header('Content-Length: ' . strlen($binary));
+            header('Cache-Control: no-store, no-cache, must-revalidate');
+            header('X-Content-Type-Options: nosniff');
+        }
+        echo $binary;
     }
 }

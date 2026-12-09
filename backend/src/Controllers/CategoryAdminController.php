@@ -11,13 +11,15 @@ use RuntimeException;
 
 class CategoryAdminController
 {
-    public function __construct(private CategoryRepositoryInterface $categories)
-    {
+    public function __construct(
+        private CategoryRepositoryInterface $categories,
+        private AuthService $auth
+    ) {
     }
 
     public function create(array $input): void
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         try {
             $category = new Category(
                 (string) ($input['nombre'] ?? ''),
@@ -32,7 +34,7 @@ class CategoryAdminController
 
     public function update(array $input): void
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         try {
             $id = (int) ($input['id_categoria'] ?? 0);
             $category = new Category(
@@ -49,20 +51,20 @@ class CategoryAdminController
 
     public function delete(int $categoryId): void
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         $this->categories->softDelete($categoryId);
         Response::json();
     }
 
     public function listDeleted(): void
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         Response::json(['data' => $this->categories->listDeleted()]);
     }
 
     public function restore(int $categoryId): void
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         if (!$this->categories->existsDeleted($categoryId)) {
             Response::error('Categoría no encontrada entre las eliminadas', 404);
         }

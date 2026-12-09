@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Domain\Enum\PaymentMethod;
 use App\Domain\Enum\TransactionType;
 use App\Domain\ValueObject\Money;
 use App\Repository\Contract\WalletRepositoryInterface;
@@ -22,11 +21,6 @@ class WalletService
         private WalletRepositoryInterface $wallets,
         private TransactionManager $transactions
     ) {
-    }
-
-    public static function digitalPaymentMethod(): PaymentMethod
-    {
-        return PaymentMethod::DineroDigital;
     }
 
     public function getSaldo(int $userId): float

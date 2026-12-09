@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Controllers;
 
 use App\Core\Response;
@@ -12,21 +14,27 @@ use App\Services\AuthService;
  */
 class UserAdminController
 {
-    private static function param(array $params, string $key, string $default = ''): string
+    public function __construct(
+        private AuthService $auth,
+        private ProfileController $profileController
+    ) {
+    }
+
+    private function param(array $params, string $key, string $default = ''): string
     {
         return isset($params[$key]) ? trim((string) $params[$key]) : $default;
     }
 
-    public static function listar(array $params = []): void
+    public function listar(): void
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         Response::json(['data' => User::listActive()]);
     }
 
-    public static function cambiarRol(array $params = []): void
+    public function cambiarRol(array $params = []): void
     {
-        $u = AuthService::needAdmin();
-        $targetId = (int) self::param($params, 'id_usuario', '0');
+        $u = $this->auth->needAdmin();
+        $targetId = (int) $this->param($params, 'id_usuario', '0');
 
         if ($targetId === (int) $u['id_usuario']) {
             Response::error('No puedes cambiar tu propio rol');
@@ -39,14 +47,14 @@ class UserAdminController
             Response::error('No puedes cambiar el rol de otro administrador', 403);
         }
 
-        User::changeRole($targetId, self::param($params, 'rol'));
+        User::changeRole($targetId, $this->param($params, 'rol'));
         Response::json();
     }
 
-    public static function eliminar(array $params = []): void
+    public function eliminar(array $params = []): void
     {
-        $u = AuthService::needAdmin();
-        $targetId = (int) self::param($params, 'id_usuario', '0');
+        $u = $this->auth->needAdmin();
+        $targetId = (int) $this->param($params, 'id_usuario', '0');
 
         if ($targetId === (int) $u['id_usuario']) {
             Response::error('No puedes eliminar tu propia cuenta');
@@ -63,18 +71,18 @@ class UserAdminController
         Response::json();
     }
 
-    public static function actualizar(array $params = []): void
+    public function actualizar(array $params = []): void
     {
-        AuthService::needAdmin();
-        $uid = (int) self::param($params, 'id_usuario', '0');
-        $data = ProfileController::validateProfileData($params);
+        $this->auth->needAdmin();
+        $uid = (int) $this->param($params, 'id_usuario', '0');
+        $data = $this->profileController->validateProfileData($params);
 
         if (!User::existsActive($uid)) {
             Response::error('Usuario no encontrado', 404);
         }
 
         User::updateProfile($uid, $data);
-        $current = AuthService::currentUser();
+        $current = $this->auth->currentUser();
         if ($current && $uid === (int) $current['id_usuario']) {
             $_SESSION['user']['nombre']   = $data['nombre'];
             $_SESSION['user']['apellido'] = $data['apellido'];
@@ -82,15 +90,15 @@ class UserAdminController
         Response::json();
     }
 
-    public static function listarEliminados(): array
+    public function listarEliminados(): array
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         return User::listDeleted();
     }
 
-    public static function restaurar(int $userId): void
+    public function restaurar(int $userId): void
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         if (!User::restore($userId)) {
             Response::error('Usuario no encontrado entre los eliminados', 404);
         }

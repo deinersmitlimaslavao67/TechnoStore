@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Controllers;
 
 use App\Core\Response;
@@ -11,7 +13,11 @@ use App\Services\AuthService;
  */
 class ProfileController
 {
-    private static function param(array $params, string $key, string $default = ''): string
+    public function __construct(private AuthService $auth)
+    {
+    }
+
+    private function param(array $params, string $key, string $default = ''): string
     {
         return isset($params[$key]) ? trim((string) $params[$key]) : $default;
     }
@@ -19,15 +25,15 @@ class ProfileController
     /**
      * Valida y normaliza los datos de perfil (usado por perfil propio y edición por admin).
      */
-    public static function validateProfileData(array $params): array
+    public function validateProfileData(array $params): array
     {
-        $nombre    = self::param($params, 'nombre');
-        $apellido  = self::param($params, 'apellido');
-        $telefono  = self::param($params, 'telefono');
-        $direccion = self::param($params, 'direccion');
-        $pais      = self::param($params, 'pais');
-        $ciudad    = self::param($params, 'ciudad');
-        $barrio    = self::param($params, 'barrio');
+        $nombre    = $this->param($params, 'nombre');
+        $apellido  = $this->param($params, 'apellido');
+        $telefono  = $this->param($params, 'telefono');
+        $direccion = $this->param($params, 'direccion');
+        $pais      = $this->param($params, 'pais');
+        $ciudad    = $this->param($params, 'ciudad');
+        $barrio    = $this->param($params, 'barrio');
 
         if ($nombre === '' || $apellido === '') {
             Response::error('Nombre y apellido son obligatorios');
@@ -58,30 +64,30 @@ class ProfileController
         ];
     }
 
-    public static function obtener(array $params = []): void
+    public function obtener(array $params = []): void
     {
-        $u = AuthService::needAuth();
+        $u = $this->auth->needAuth();
         Response::json(['data' => User::findProfileById((int) $u['id_usuario'])]);
     }
 
-    public static function actualizar(array $params = []): void
+    public function actualizar(array $params = []): void
     {
-        $u = AuthService::needAuth();
-        $data = self::validateProfileData($params);
+        $u = $this->auth->needAuth();
+        $data = $this->validateProfileData($params);
         User::updateProfile((int) $u['id_usuario'], $data);
         $_SESSION['user']['nombre']   = $data['nombre'];
         $_SESSION['user']['apellido'] = $data['apellido'];
         Response::json(['user' => $_SESSION['user']]);
     }
 
-    public static function cambiarPassword(array $params = []): void
+    public function cambiarPassword(array $params = []): void
     {
-        $u = AuthService::needAuth();
-        $actual = self::param($params, 'password_actual');
-        $nueva  = self::param($params, 'password_nueva');
+        $u = $this->auth->needAuth();
+        $actual = $this->param($params, 'password_actual');
+        $nueva  = $this->param($params, 'password_nueva');
         $hash   = User::getPasswordHashById((int) $u['id_usuario']);
 
-        $okPw = AuthService::verifyPassword($actual, $hash)
+        $okPw = $this->auth->verifyPassword($actual, $hash)
             || (strpos($hash, '$2y$10$hashEjemplo') === 0 && $actual === '123456');
         if (!$okPw) {
             Response::error('La contraseña actual no es correcta');
@@ -90,7 +96,7 @@ class ProfileController
             Response::error('La nueva contraseña debe tener al menos 6 caracteres');
         }
 
-        User::updatePasswordHash((int) $u['id_usuario'], AuthService::hashPassword($nueva));
+        User::updatePasswordHash((int) $u['id_usuario'], $this->auth->hashPassword($nueva));
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_regenerate_id(true);
         }

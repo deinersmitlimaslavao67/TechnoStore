@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Controllers;
 
 use App\Core\Response;
@@ -14,32 +16,34 @@ use RuntimeException;
  */
 class WalletController
 {
-    public function __construct(private WalletService $walletService)
-    {
+    public function __construct(
+        private WalletService $walletService,
+        private AuthService $auth
+    ) {
     }
 
-    private static function param(array $params, string $key, string $default = ''): string
+    private function param(array $params, string $key, string $default = ''): string
     {
         return isset($params[$key]) ? trim((string) $params[$key]) : $default;
     }
 
-    public function saldo(array $params = []): void
+    public function saldo(): void
     {
-        $u = AuthService::needAuth();
+        $u = $this->auth->needAuth();
         Response::json(['saldo' => $this->walletService->getSaldo((int) $u['id_usuario'])]);
     }
 
     public function recargar(array $params = []): void
     {
         // el cliente se recarga a sí mismo; el administrador puede recargar a otro usuario (id_usuario)
-        $u = AuthService::needAuth();
-        $targetParam = self::param($params, 'id_usuario');
+        $u = $this->auth->needAuth();
+        $targetParam = $this->param($params, 'id_usuario');
         $dest = (($u['rol'] ?? '') === Role::Administrador->value && $targetParam !== '')
             ? (int) $targetParam
             : (int) $u['id_usuario'];
 
         try {
-            $mov = $this->walletService->recargar($dest, self::param($params, 'monto'));
+            $mov = $this->walletService->recargar($dest, $this->param($params, 'monto'));
         } catch (InvalidArgumentException | RuntimeException $e) {
             Response::error($e->getMessage(), (int) $e->getCode() ?: 400);
         }
@@ -47,16 +51,16 @@ class WalletController
         Response::json(['saldo' => $mov['saldo'], 'message' => 'Recarga realizada']);
     }
 
-    public function movimientos(array $params = []): void
+    public function movimientos(): void
     {
-        $u = AuthService::needAuth();
+        $u = $this->auth->needAuth();
         Response::json(['data' => $this->walletService->getMovimientos((int) $u['id_usuario'])]);
     }
 
     public function comprobante(array $params = []): void
     {
-        $u = AuthService::needAuth();
-        $idPedido = (int) self::param($params, 'id_pedido', '0');
+        $u = $this->auth->needAuth();
+        $idPedido = (int) $this->param($params, 'id_pedido', '0');
         $isAdmin  = ($u['rol'] ?? '') === Role::Administrador->value;
 
         try {

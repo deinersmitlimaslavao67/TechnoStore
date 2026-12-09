@@ -11,13 +11,15 @@ use App\Services\AuthService;
  */
 class CartController
 {
-    public function __construct(private CartRepositoryInterface $carts)
-    {
+    public function __construct(
+        private CartRepositoryInterface $carts,
+        private AuthService $auth
+    ) {
     }
 
     public function view(): void
     {
-        $user = AuthService::needAuth();
+        $user = $this->auth->needAuth();
         $userId = (int) $user['id_usuario'];
         $items = $this->carts->getItems($userId);
         $address = $this->carts->getShippingAddress($userId);
@@ -33,7 +35,7 @@ class CartController
 
     public function add(array $input): void
     {
-        $user = AuthService::needAuth();
+        $user = $this->auth->needAuth();
         $productId = (int) ($input['id_producto'] ?? 0);
         $quantity  = max(1, (int) ($input['cantidad'] ?? 1));
 
@@ -43,7 +45,7 @@ class CartController
 
     public function update(array $input): void
     {
-        $user = AuthService::needAuth();
+        $user = $this->auth->needAuth();
         $productId = (int) ($input['id_producto'] ?? 0);
         $quantity  = (int) ($input['cantidad'] ?? 0);
 
@@ -71,7 +73,7 @@ class CartController
 
     public function clear(): void
     {
-        $user = AuthService::needAuth();
+        $user = $this->auth->needAuth();
         $this->carts->clear((int) $user['id_usuario']);
         Response::json();
     }
