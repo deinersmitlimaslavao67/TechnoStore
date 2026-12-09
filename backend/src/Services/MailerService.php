@@ -1,50 +1,62 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
-use App\Core\Database;
+use App\Domain\Enum\OrderStatus;
 use PDO;
 use PHPMailer\PHPMailer\PHPMailer;
-use RuntimeException;
 use Throwable;
 
 /**
- * Servicio de envío de correos electrónicos (pedidos y recuperación de contraseña).
+ * Servicio instanciable de envío de correos electrónicos (pedidos y recuperación de contraseña).
  */
 class MailerService
 {
-    private const ESTADOS_PEDIDO = [
-        'PENDIENTE' => ['Pedido recibido',  '#B45309', 'Recibimos tu pedido y lo estamos revisando. Te avisaremos cuando confirmemos el pago.'],
-        'PAGADO'    => ['Pago confirmado',  '#15803D', 'Confirmamos el pago de tu pedido. En breve lo prepararemos para el envío.'],
-        'ENVIADO'   => ['Pedido enviado',   '#1D4ED8', 'Tu pedido va en camino a la dirección de envío indicada.'],
-        'ENTREGADO' => ['Pedido entregado', '#15803D', '¡Tu pedido fue entregado! Gracias por comprar con nosotros.'],
-        'CANCELADO' => ['Pedido cancelado', '#B91C1C', 'Tu pedido fue cancelado. Si no lo solicitaste tú, comunícate con la tienda.'],
-    ];
+    public function __construct(private PDO $db)
+    {
+    }
 
-    private static function h(mixed $value): string
+    /**
+     * @return array{0: string, 1: string, 2: string}|null
+     */
+    private function statusMetadata(string $status): ?array
+    {
+        return match (OrderStatus::tryFrom($status)) {
+            OrderStatus::Pendiente => ['Pedido recibido',  '#B45309', 'Recibimos tu pedido y lo estamos revisando. Te avisaremos cuando confirmemos el pago.'],
+            OrderStatus::Pagado    => ['Pago confirmado',  '#15803D', 'Confirmamos el pago de tu pedido. En breve lo prepararemos para el envío.'],
+            OrderStatus::Enviado   => ['Pedido enviado',   '#1D4ED8', 'Tu pedido va en camino a la dirección de envío indicada.'],
+            OrderStatus::Entregado => ['Pedido entregado', '#15803D', '¡Tu pedido fue entregado! Gracias por comprar con nosotros.'],
+            OrderStatus::Cancelado => ['Pedido cancelado', '#B91C1C', 'Tu pedido fue cancelado. Si no lo solicitaste tú, comunícate con la tienda.'],
+            default => null,
+        };
+    }
+
+    private function h(mixed $value): string
     {
         return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
     }
 
-    private static function cop(mixed $amount): string
+    private function cop(mixed $amount): string
     {
         return '$' . number_format((float) $amount, 0, ',', '.');
     }
 
-    private static function query(string $sql, array $params = []): array
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function fetchRows(string $sql, array $params = []): array
     {
-        $pdo = Database::getConnection();
-        if (!($pdo instanceof PDO)) {
-            throw new RuntimeException('No hay conexión disponible con la base de datos.');
-        }
-        $st = $pdo->prepare($sql);
+        $st = $this->db->prepare($sql);
         $st->execute($params);
         $rows = $st->columnCount() ? $st->fetchAll() : [];
         $st->closeCursor();
+
         return $rows;
     }
 
-    private static function isSmtpConfigured(string $context): bool
+    private function isSmtpConfigured(string $context): bool
     {
         if (!defined('MAIL_ENABLED') || !MAIL_ENABLED) {
             error_log("[$context] El correo está desactivado; configura MAIL_ENABLED y las credenciales SMTP.");
@@ -68,7 +80,7 @@ class MailerService
         return true;
     }
 
-    private static function createConfiguredMailer(string $senderName): PHPMailer
+    private function createConfiguredMailer(string $senderName): PHPMailer
     {
         $m = new PHPMailer(true);
         $m->isSMTP();
@@ -84,7 +96,7 @@ class MailerService
         return $m;
     }
 
-    public static function sendPasswordRecovery(string $correo, string $nombre, string $url): bool
+    public function sendPasswordRecovery(string $correo, string $nombre, string $url): bool
     {
         if (!defined('MAIL_ENABLED') || !MAIL_ENABLED) {
             error_log('[enviarRecuperacionPassword] El correo está desactivado; configura MAIL_ENABLED y las credenciales SMTP.');
@@ -96,15 +108,15 @@ class MailerService
         }
 
         try {
-            $m = self::createConfiguredMailer(MAIL_FROM_NAME);
+            $m = $this->createConfiguredMailer(MAIL_FROM_NAME);
             $m->addAddress($correo, $nombre);
             $m->isHTML(true);
             $m->Subject = 'Restablece tu contraseña - ' . MAIL_FROM_NAME;
             $m->Body = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#111827">'
-                . '<h2>Restablece tu contraseña</h2><p>Hola ' . self::h($nombre) . ', recibimos una solicitud para cambiar la contraseña de tu cuenta.</p>'
-                . '<p><a href="' . self::h($url) . '" style="display:inline-block;padding:12px 18px;background:#1f4e79;color:#fff;text-decoration:none;border-radius:6px">Crear nueva contraseña</a></p>'
+                . '<h2>Restablece tu contraseña</h2><p>Hola ' . $this->h($nombre) . ', recibimos una solicitud para cambiar la contraseña de tu cuenta.</p>'
+                . '<p><a href="' . $this->h($url) . '" style="display:inline-block;padding:12px 18px;background:#1f4e79;color:#fff;text-decoration:none;border-radius:6px">Crear nueva contraseña</a></p>'
                 . '<p>El enlace vence en 60 minutos y solo puede usarse una vez. Si no solicitaste este cambio, ignora este mensaje.</p>'
-                . '<p>Si el botón no funciona, copia este enlace en tu navegador:<br>' . self::h($url) . '</p></div>';
+                . '<p>Si el botón no funciona, copia este enlace en tu navegador:<br>' . $this->h($url) . '</p></div>';
             $m->AltBody = "Hola $nombre. Restablece tu contraseña en: $url. El enlace vence en 60 minutos y solo puede usarse una vez.";
             return $m->send();
         } catch (Throwable $e) {
@@ -113,21 +125,21 @@ class MailerService
         }
     }
 
-    public static function sendPasswordReset(string $correo, string $nombre, string $url): bool
+    public function sendPasswordReset(string $correo, string $nombre, string $url): bool
     {
-        if (!self::isSmtpConfigured('enviarRestablecimientoContrasena')) {
+        if (!$this->isSmtpConfigured('enviarRestablecimientoContrasena')) {
             return false;
         }
 
         try {
-            $m = self::createConfiguredMailer(MAIL_FROM_NAME);
+            $m = $this->createConfiguredMailer(MAIL_FROM_NAME);
             $m->addAddress($correo, $nombre);
             $m->isHTML(true);
             $m->Subject = 'Restablece tu contraseña de ' . MAIL_FROM_NAME;
             $m->Body = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px;color:#172033">'
-                . '<h2>Restablece tu contraseña</h2><p>Hola ' . self::h($nombre) . ',</p>'
+                . '<h2>Restablece tu contraseña</h2><p>Hola ' . $this->h($nombre) . ',</p>'
                 . '<p>Recibimos una solicitud para cambiar la contraseña de tu cuenta.</p>'
-                . '<p><a href="' . self::h($url) . '" style="display:inline-block;padding:12px 18px;background:#1f4e79;color:#fff;text-decoration:none;border-radius:6px">Crear nueva contraseña</a></p>'
+                . '<p><a href="' . $this->h($url) . '" style="display:inline-block;padding:12px 18px;background:#1f4e79;color:#fff;text-decoration:none;border-radius:6px">Crear nueva contraseña</a></p>'
                 . '<p>El enlace vence en una hora y solo puede utilizarse una vez. Si no solicitaste este cambio, ignora este correo.</p>'
                 . '</div>';
             $m->AltBody = "Hola $nombre. Restablece tu contraseña en $url. El enlace vence en una hora.";
@@ -142,40 +154,41 @@ class MailerService
      * Envía al correo registrado del cliente el estado actual del pedido.
      * NUNCA lanza excepciones: si el correo falla, el cambio de estado ya quedó guardado.
      */
-    public static function notifyOrder(int $idPedido): bool
+    public function notifyOrder(int $idPedido): bool
     {
-        if (!self::isSmtpConfigured('notificarPedido')) {
+        if (!$this->isSmtpConfigured('notificarPedido')) {
             return false;
         }
 
         try {
-            $p = self::query(
+            $p = $this->fetchRows(
                 'SELECT pe.id_pedido, pe.estado, pe.metodo_pago, pe.pais_envio, pe.ciudad_envio, pe.barrio_envio, pe.direccion_envio, u.nombre, u.correo
                  FROM pedido pe JOIN usuario u ON u.id_usuario = pe.id_usuario
                  WHERE pe.id_pedido = ?',
                 [$idPedido]
             )[0] ?? null;
 
-            if (!$p || !isset(self::ESTADOS_PEDIDO[$p['estado']]) || !filter_var($p['correo'], FILTER_VALIDATE_EMAIL)) {
+            $meta = $p ? $this->statusMetadata((string) $p['estado']) : null;
+            if (!$p || $meta === null || !filter_var($p['correo'], FILTER_VALIDATE_EMAIL)) {
                 return false;
             }
 
-            $items = self::query(
+            $items = $this->fetchRows(
                 'SELECT pr.nombre, d.cantidad, COALESCE(d.precio_unitario, pr.precio) AS precio
                  FROM detalle_pedido d JOIN producto pr ON pr.id_producto = d.id_producto
                  WHERE d.id_pedido = ? ORDER BY d.id_detalle',
                 [$idPedido]
             );
-            $tienda = self::query('SELECT nombre_tienda FROM personalizacion_tienda ORDER BY id_personalizacion DESC LIMIT 1')[0]['nombre_tienda'] ?? MAIL_FROM_NAME;
+            $tienda = $this->fetchRows('SELECT nombre_tienda FROM personalizacion_tienda ORDER BY id_personalizacion DESC LIMIT 1')[0]['nombre_tienda'] ?? MAIL_FROM_NAME;
 
-            [$titulo, $color, $mensaje] = self::ESTADOS_PEDIDO[$p['estado']];
+            [$titulo, $color, $mensaje] = $meta;
             $total = 0;
             $filas = '';
             foreach ($items as $i) {
                 $sub = $i['cantidad'] * $i['precio'];
                 $total += $sub;
-                $filas .= '<tr><td style="padding:6px 0">' . self::h($i['nombre']) . ' × ' . (int) $i['cantidad'] . '</td>'
-                    . '<td style="padding:6px 0;text-align:right">' . self::cop($sub) . '</td></tr>';
+                $filas .= '<tr><td style="padding:6px 0">' . $this->h($i['nombre']) . ' × ' . (int) $i['cantidad'] . '</td>'
+                    . '<td style="padding:6px 0;text-align:right">' . $this->cop($sub) . '</td></tr>';
             }
 
             $direccion = implode(', ', array_filter([
@@ -186,23 +199,23 @@ class MailerService
             ]));
 
             $html = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden">'
-                . '<div style="background:' . $color . ';color:#fff;padding:18px 24px"><h2 style="margin:0">' . self::h($titulo) . '</h2>'
+                . '<div style="background:' . $color . ';color:#fff;padding:18px 24px"><h2 style="margin:0">' . $this->h($titulo) . '</h2>'
                 . '<div style="opacity:.9">Pedido #' . (int) $p['id_pedido'] . '</div></div>'
                 . '<div style="padding:24px;color:#111827">'
-                . '<p>Hola ' . self::h($p['nombre']) . ',</p><p>' . self::h($mensaje) . '</p>'
+                . '<p>Hola ' . $this->h($p['nombre']) . ',</p><p>' . $this->h($mensaje) . '</p>'
                 . '<table style="width:100%;border-collapse:collapse;border-top:1px solid #e5e7eb;margin-top:12px">' . $filas
                 . '<tr><td style="padding:10px 0;border-top:1px solid #e5e7eb"><b>Total</b></td>'
-                . '<td style="padding:10px 0;border-top:1px solid #e5e7eb;text-align:right"><b>' . self::cop($total) . '</b></td></tr></table>'
-                . '<p style="font-size:14px;color:#4b5563">Dirección de envío: ' . self::h($direccion ?: '—') . '<br>'
-                . 'Método de pago: ' . self::h((string) $p['metodo_pago']) . '</p></div>'
-                . '<div style="background:#f9fafb;padding:12px 24px;font-size:12px;color:#6b7280">' . self::h($tienda) . '</div></div>';
+                . '<td style="padding:10px 0;border-top:1px solid #e5e7eb;text-align:right"><b>' . $this->cop($total) . '</b></td></tr></table>'
+                . '<p style="font-size:14px;color:#4b5563">Dirección de envío: ' . $this->h($direccion ?: '—') . '<br>'
+                . 'Método de pago: ' . $this->h((string) $p['metodo_pago']) . '</p></div>'
+                . '<div style="background:#f9fafb;padding:12px 24px;font-size:12px;color:#6b7280">' . $this->h($tienda) . '</div></div>';
 
-            $m = self::createConfiguredMailer((string) $tienda);
+            $m = $this->createConfiguredMailer((string) $tienda);
             $m->addAddress($p['correo'], $p['nombre'] . '');
             $m->isHTML(true);
             $m->Subject = "$titulo - Pedido #{$p['id_pedido']}";
             $m->Body    = $html;
-            $m->AltBody = "Hola {$p['nombre']}, $titulo (Pedido #{$p['id_pedido']}). $mensaje Total: " . self::cop($total);
+            $m->AltBody = "Hola {$p['nombre']}, $titulo (Pedido #{$p['id_pedido']}). $mensaje Total: " . $this->cop($total);
             return $m->send();
         } catch (Throwable $e) {
             error_log('[notificarPedido] pedido ' . $idPedido . ': ' . $e->getMessage());

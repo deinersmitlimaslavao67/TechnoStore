@@ -14,19 +14,21 @@ use RuntimeException;
  */
 class OrderController
 {
-    public function __construct(private OrderService $orderService)
-    {
+    public function __construct(
+        private OrderService $orderService,
+        private AuthService $auth
+    ) {
     }
 
     public function listUserOrders(): void
     {
-        $user = AuthService::needAuth();
+        $user = $this->auth->needAuth();
         Response::json(['data' => $this->orderService->getUserOrders((int) $user['id_usuario'])]);
     }
 
     public function detail(array $input): void
     {
-        $user = AuthService::needAuth();
+        $user = $this->auth->needAuth();
         $orderId = (int) ($input['id_pedido'] ?? 0);
         $isAdmin = ($user['rol'] ?? '') === Role::Administrador->value;
 
@@ -41,7 +43,7 @@ class OrderController
 
     public function confirm(array $input): void
     {
-        $user = AuthService::needAuth();
+        $user = $this->auth->needAuth();
 
         try {
             $result = $this->orderService->confirmOrder((int) $user['id_usuario'], $input);
@@ -54,7 +56,7 @@ class OrderController
 
     public function cancel(array $input): void
     {
-        $user = AuthService::needAuth();
+        $user = $this->auth->needAuth();
         $orderId = (int) ($input['id_pedido'] ?? 0);
 
         try {
@@ -68,13 +70,13 @@ class OrderController
 
     public function listAdmin(): void
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         Response::json(['data' => $this->orderService->getAdminOrders()]);
     }
 
     public function changeStatus(array $input): void
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         $orderId   = (int) ($input['id_pedido'] ?? 0);
         $newStatus = trim((string) ($input['estado'] ?? ''));
 

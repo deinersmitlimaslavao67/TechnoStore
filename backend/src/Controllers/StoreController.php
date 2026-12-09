@@ -11,8 +11,10 @@ use RuntimeException;
 
 class StoreController
 {
-    public function __construct(private StoreSettingsRepositoryInterface $store)
-    {
+    public function __construct(
+        private StoreSettingsRepositoryInterface $store,
+        private AuthService $auth
+    ) {
     }
 
     public function getPublic(): void
@@ -22,13 +24,13 @@ class StoreController
 
     public function getAdmin(): void
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         Response::json(['data' => $this->store->getAdmin()]);
     }
 
     public function save(array $input): void
     {
-        $user = AuthService::needAdmin();
+        $user = $this->auth->needAdmin();
         try {
             $settings = StoreSettings::fromArray($input + ['id_usuario' => (int) $user['id_usuario']]);
             $this->store->save($settings);

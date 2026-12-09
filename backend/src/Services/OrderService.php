@@ -24,7 +24,8 @@ class OrderService
         private OrderRepositoryInterface $orders,
         private CartRepositoryInterface $carts,
         private TransactionManager $transactions,
-        private WalletService $walletService
+        private WalletService $walletService,
+        private MailerService $mailer
     ) {
     }
 
@@ -191,6 +192,6 @@ class OrderService
 
     private function notifyOrder(int $orderId): bool
     {
-        return MailerService::notifyOrder($orderId);
+        return $this->mailer->notifyOrder($orderId);
     }
 }

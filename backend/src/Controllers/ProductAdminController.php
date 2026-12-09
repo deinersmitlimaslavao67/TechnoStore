@@ -12,25 +12,27 @@ use RuntimeException;
 
 class ProductAdminController
 {
-    public function __construct(private ProductRepositoryInterface $products)
-    {
+    public function __construct(
+        private ProductRepositoryInterface $products,
+        private AuthService $auth
+    ) {
     }
 
     public function listAdmin(): void
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         Response::json(['data' => $this->products->listAdmin()]);
     }
 
     public function getProduct(int $productId): void
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         Response::json(['data' => $this->products->findAdminById($productId)]);
     }
 
     public function create(array $input): void
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         try {
             $product = $this->buildProductEntity($input);
             $this->products->create($product);
@@ -42,7 +44,7 @@ class ProductAdminController
 
     public function update(array $input): void
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         try {
             $id = (int) ($input['id_producto'] ?? 0);
             $product = $this->buildProductEntity($input, $id);
@@ -55,27 +57,27 @@ class ProductAdminController
 
     public function delete(int $productId): void
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         $this->products->softDelete($productId);
         Response::json();
     }
 
     public function updateStock(string $productName, int $newStock): void
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         $this->products->updateStock($productName, $newStock);
         Response::json();
     }
 
     public function listDeleted(): void
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         Response::json(['data' => $this->products->listDeleted()]);
     }
 
     public function restore(int $productId): void
     {
-        AuthService::needAdmin();
+        $this->auth->needAdmin();
         $row = $this->products->findDeletedCategoryStatus($productId);
         if (!$row) {
             Response::error('Producto no encontrado entre los eliminados', 404);

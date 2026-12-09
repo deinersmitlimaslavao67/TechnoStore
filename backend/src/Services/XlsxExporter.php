@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use RuntimeException;
@@ -8,7 +10,7 @@ use ZipArchive;
 /**
  * Generador de archivos Excel (.xlsx) sin librerías externas mediante ZipArchive + OpenXML.
  */
-class XlsxExporter
+class XlsxExporter implements ExporterInterface
 {
     private const ESTILO_ENCABEZADO = 1;
     private const ESTILO_TEXTO      = 2;
@@ -21,6 +23,18 @@ class XlsxExporter
 
     /** @var array<int, array{nombre: string, columnas: array, filas: array, sumar: string[]}> */
     private array $sheets = [];
+
+    public function reset(): self
+    {
+        $this->sheets = [];
+
+        return $this;
+    }
+
+    public function contentType(): string
+    {
+        return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    }
 
     /**
      * Agrega una hoja al libro.
@@ -42,28 +56,48 @@ class XlsxExporter
     }
 
     /**
+     * Genera el libro .xlsx completo y devuelve su contenido binario en memoria sin emitir salida directa.
+     */
+    public function exportBinary(): string
+    {
+        $tmp = $this->saveToTempFile();
+
+        try {
+            $binary = file_get_contents($tmp);
+            if ($binary === false) {
+                throw new RuntimeException('No se pudo leer el archivo temporal del reporte.', 500);
+            }
+
+            return $binary;
+        } finally {
+            @unlink($tmp);
+        }
+    }
+
+    /**
      * Construye el archivo .xlsx en una ruta temporal y la retorna (el llamador debe borrarla).
      */
-    public function saveToTempFile(): string
+    protected function saveToTempFile(): string
     {
         if (!class_exists(ZipArchive::class)) {
             throw new RuntimeException(
-                'Falta la extensión zip de PHP. En XAMPP abre php.ini, quita el ; de la línea extension=zip y reinicia Apache.'
+                'Falta la extensión zip de PHP. En XAMPP abre php.ini, quita el ; de la línea extension=zip y reinicia Apache.',
+                500
             );
         }
         if ($this->sheets === []) {
-            throw new RuntimeException('El reporte no tiene hojas.');
+            throw new RuntimeException('El reporte no tiene hojas.', 400);
         }
 
         $tmp = tempnam(sys_get_temp_dir(), 'xlsx');
         if ($tmp === false) {
-            throw new RuntimeException('No se pudo crear el archivo temporal del reporte.');
+            throw new RuntimeException('No se pudo crear el archivo temporal del reporte.', 500);
         }
 
         $zip = new ZipArchive();
         if ($zip->open($tmp, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
             @unlink($tmp);
-            throw new RuntimeException('No se pudo crear el archivo temporal del reporte.');
+            throw new RuntimeException('No se pudo crear el archivo temporal del reporte.', 500);
         }
 
         $types = '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
@@ -110,32 +144,10 @@ class XlsxExporter
 
         if ($zip->close() !== true) {
             @unlink($tmp);
-            throw new RuntimeException('No se pudo terminar el archivo Excel.');
+            throw new RuntimeException('No se pudo terminar el archivo Excel.', 500);
         }
 
         return $tmp;
-    }
-
-    /**
-     * Genera el archivo Excel completo en temporal y lo envía al navegador como descarga.
-     */
-    public function send(string $filename): void
-    {
-        $tmp = $this->saveToTempFile();
-        $safeName = preg_replace('/[^A-Za-z0-9_.-]/', '_', $filename);
-
-        try {
-            if (!headers_sent()) {
-                header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-                header('Content-Disposition: attachment; filename="' . $safeName . '"');
-                header('Content-Length: ' . filesize($tmp));
-                header('Cache-Control: no-store, no-cache, must-revalidate');
-                header('X-Content-Type-Options: nosniff');
-            }
-            readfile($tmp);
-        } finally {
-            @unlink($tmp);
-        }
     }
 
     // Excel admite máximo 31 caracteres y prohíbe [ ] : * ? / \
@@ -309,4 +321,3 @@ class XlsxExporter
             . '</styleSheet>';
     }
 }
-

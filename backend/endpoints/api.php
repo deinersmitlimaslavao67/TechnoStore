@@ -15,6 +15,7 @@ use App\Controllers\StoreController;
 use App\Controllers\UserAdminController;
 use App\Controllers\WalletController;
 use App\Core\Database;
+use App\Core\ExceptionHandler;
 use App\Core\Response;
 use App\Core\Router;
 use App\Repository\Pdo\PdoCartRepository;
@@ -25,9 +26,10 @@ use App\Repository\Pdo\PdoStoreSettingsRepository;
 use App\Repository\Pdo\PdoWalletRepository;
 use App\Repository\Pdo\TransactionManager;
 use App\Services\AuthService;
-use App\Services\GeoService;
+use App\Services\LocalImageStorage;
+use App\Services\MailerService;
+use App\Services\NominatimGeoProvider;
 use App\Services\OrderService;
-use App\Services\UploadService;
 use App\Services\WalletService;
 
 // Ejecuta una consulta/CALL y devuelve las filas (o [] si no hay resultado)
@@ -149,21 +151,10 @@ $in = $_POST + $_GET;
 $a  = $in['action'] ?? '';
 $v  = fn(string $k, $d = '') => isset($in[$k]) ? trim((string)$in[$k]) : $d;
 
-function me()
-{
-    return AuthService::currentUser();
-}
-function needLogin()
-{
-    return AuthService::needAuth();
-}
-function needAdmin()
-{
-    return AuthService::needAdmin();
-}
-
 migrar();
 
+$mailerService = new MailerService($db);
+$authService = new AuthService($mailerService);
 $transactionManager = new TransactionManager($db);
 
 $productRepository = new PdoProductRepository($db);
@@ -174,192 +165,131 @@ $orderRepository = new PdoOrderRepository($db);
 $walletRepository = new PdoWalletRepository($db);
 
 $walletService = new WalletService($walletRepository, $transactionManager);
-$orderService = new OrderService($orderRepository, $cartRepository, $transactionManager, $walletService);
+$orderService = new OrderService($orderRepository, $cartRepository, $transactionManager, $walletService, $mailerService);
+$geoProvider = new NominatimGeoProvider();
+$imageStorage = new LocalImageStorage();
 
+$authController = new AuthController($authService);
+$profileController = new ProfileController($authService);
+$userAdminController = new UserAdminController($authService, $profileController);
 $catalogController = new CatalogController($productRepository, $categoryRepository);
-$productAdminController = new ProductAdminController($productRepository);
-$categoryAdminController = new CategoryAdminController($categoryRepository);
-$storeController = new StoreController($storeSettingsRepository);
-$cartController = new CartController($cartRepository);
-$orderController = new OrderController($orderService);
-$walletController = new WalletController($walletService);
+$productAdminController = new ProductAdminController($productRepository, $authService);
+$categoryAdminController = new CategoryAdminController($categoryRepository, $authService);
+$storeController = new StoreController($storeSettingsRepository, $authService);
+$cartController = new CartController($cartRepository, $authService);
+$orderController = new OrderController($orderService, $authService);
+$walletController = new WalletController($walletService, $authService);
 
 $router = new Router();
+$exceptionHandler = new ExceptionHandler();
 
-$router->register('obtener_tienda', function () use ($storeController) {
-            $storeController->getPublic();
-});
-$router->register('listar_catalogo', function () use ($catalogController) {
-            $catalogController->listCatalog();
-});
-$router->register('obtener_vista_catalogo', function () use ($catalogController) {
-            $catalogController->getCatalogView();
-});
-$router->register('obtener_destacados', function () use ($catalogController) {
-            $catalogController->getFeatured();
-});
-$router->register('buscar_productos', function () use ($catalogController, $v) {
-            $catalogController->searchProducts($v('q'));
-});
-$router->register('listar_categorias', function () use ($catalogController) {
-            $catalogController->listCategories();
-});
-$router->register('obtener_paises', function () {
-            Response::json(['data' => GeoService::getCountries()]);
-});
-$router->register('obtener_ciudades', function () use ($v) {
-            Response::json(['data' => GeoService::getCities($v('pais'), $v('q'))]);
-});
-$router->register('solicitar_recuperacion', [AuthController::class, 'solicitarRecuperacion']);
-$router->register('restablecer_password', [AuthController::class, 'restablecerPassword']);
+$router->register('obtener_tienda', fn() => $storeController->getPublic());
+$router->register('listar_catalogo', fn() => $catalogController->listCatalog());
+$router->register('obtener_vista_catalogo', fn() => $catalogController->getCatalogView());
+$router->register('obtener_destacados', fn() => $catalogController->getFeatured());
+$router->register('buscar_productos', fn() => $catalogController->searchProducts($v('q')));
+$router->register('listar_categorias', fn() => $catalogController->listCategories());
+$router->register('obtener_paises', fn() => Response::json(['data' => $geoProvider->getCountries()]));
+$router->register('obtener_ciudades', fn() => Response::json(['data' => $geoProvider->getCities($v('pais'), $v('q'))]));
+$router->register('solicitar_recuperacion', fn() => $authController->solicitarRecuperacion($in));
+$router->register('restablecer_password', fn() => $authController->restablecerPassword($in));
 
 /* ---------- Sesión ---------- */
-$router->register('sesion', [AuthController::class, 'sesion']);
-$router->register('logout', [AuthController::class, 'logout']);
-$router->register('forgot_password', [AuthController::class, 'forgotPassword']);
-$router->register('reset_password', [AuthController::class, 'resetPassword']);
-$router->register('login', [AuthController::class, 'login']);
-$router->register('registrar', [AuthController::class, 'registrar']);
+$router->register('sesion', fn() => $authController->sesion());
+$router->register('logout', fn() => $authController->logout());
+$router->register('forgot_password', fn() => $authController->forgotPassword($in));
+$router->register('reset_password', fn() => $authController->resetPassword($in));
+$router->register('login', fn() => $authController->login($in));
+$router->register('registrar', fn() => $authController->registrar($in));
 
 /* ---------- Cliente (usa SIEMPRE el id de la sesión) ---------- */
-$router->register('agregar_carrito', function () use ($cartController, $in) {
-    $cartController->add($in);
-});
-$router->register('pedidos_usuario', function () use ($orderController) {
-    $orderController->listUserOrders();
-});
-$router->register('detalle_pedido', function () use ($orderController, $in) {
-    $orderController->detail($in);
-});
-$router->register('ver_carrito', function () use ($cartController) {
-    $cartController->view();
-});
-$router->register('actualizar_carrito', function () use ($cartController, $in) {
-    $cartController->update($in);
-});
-$router->register('vaciar_carrito', function () use ($cartController) {
-    $cartController->clear();
-});
+$router->register('agregar_carrito', fn() => $cartController->add($in));
+$router->register('pedidos_usuario', fn() => $orderController->listUserOrders());
+$router->register('detalle_pedido', fn() => $orderController->detail($in));
+$router->register('ver_carrito', fn() => $cartController->view());
+$router->register('actualizar_carrito', fn() => $cartController->update($in));
+$router->register('vaciar_carrito', fn() => $cartController->clear());
 
 /* ---------- Dinero digital (saldo simulado) ---------- */
 $router->register('saldo_digital', fn() => $walletController->saldo());
 $router->register('recargar_saldo', fn() => $walletController->recargar($in));
 $router->register('movimientos_saldo', fn() => $walletController->movimientos());
 $router->register('obtener_comprobante', fn() => $walletController->comprobante($in));
-$router->register('confirmar_pedido', function () use ($orderController, $in) {
-    $orderController->confirm($in);
-});
-$router->register('cancelar_pedido', function () use ($orderController, $in) {
-    $orderController->cancel($in);
-});
+$router->register('confirmar_pedido', fn() => $orderController->confirm($in));
+$router->register('cancelar_pedido', fn() => $orderController->cancel($in));
 
 /* ---------- Administrador ---------- */
-$router->register('admin_productos', function () use ($productAdminController) {
-            $productAdminController->listAdmin();
-});
-$router->register('obtener_producto', function () use ($productAdminController, $v) {
-            $productAdminController->getProduct((int)$v('id_producto'));
-});
-$router->register('crear_producto', function () use ($productAdminController, $in) {
-            $productAdminController->create($in);
-});
-$router->register('actualizar_producto', function () use ($productAdminController, $in) {
-            $productAdminController->update($in);
-});
-$router->register('eliminar_producto', function () use ($productAdminController, $v) {
-            $productAdminController->delete((int)$v('id_producto'));
-});
-$router->register('actualizar_stock', function () use ($productAdminController, $v) {
-            $productAdminController->updateStock($v('nombre_producto'), (int)$v('nuevo_stock'));
-});
-$router->register('crear_categoria', function () use ($categoryAdminController, $in) {
-            $categoryAdminController->create($in);
-});
-$router->register('actualizar_categoria', function () use ($categoryAdminController, $in) {
-            $categoryAdminController->update($in);
-});
-$router->register('eliminar_categoria', function () use ($categoryAdminController, $v) {
-            $categoryAdminController->delete((int)$v('id_categoria'));
-});
+$router->register('admin_productos', fn() => $productAdminController->listAdmin());
+$router->register('obtener_producto', fn() => $productAdminController->getProduct((int)$v('id_producto')));
+$router->register('crear_producto', fn() => $productAdminController->create($in));
+$router->register('actualizar_producto', fn() => $productAdminController->update($in));
+$router->register('eliminar_producto', fn() => $productAdminController->delete((int)$v('id_producto')));
+$router->register('actualizar_stock', fn() => $productAdminController->updateStock($v('nombre_producto'), (int)$v('nuevo_stock')));
+$router->register('crear_categoria', fn() => $categoryAdminController->create($in));
+$router->register('actualizar_categoria', fn() => $categoryAdminController->update($in));
+$router->register('eliminar_categoria', fn() => $categoryAdminController->delete((int)$v('id_categoria')));
 
 /* ----- Pedidos (administrador) ----- */
-$router->register('admin_pedidos', function () use ($orderController) {
-    $orderController->listAdmin();
-});
-$router->register('cambiar_estado_pedido', function () use ($orderController, $in) {
-    $orderController->changeStatus($in);
-});
+$router->register('admin_pedidos', fn() => $orderController->listAdmin());
+$router->register('cambiar_estado_pedido', fn() => $orderController->changeStatus($in));
 
 /* ----- Personalización de la tienda ----- */
-$router->register('tienda_admin', function () use ($storeController) {
-            $storeController->getAdmin();
-});
-$router->register('guardar_tienda', function () use ($storeController, $in) {
-            $storeController->save($in);
-});
-$router->register('listar_usuarios', [UserAdminController::class, 'listar']);
-$router->register('cambiar_rol', [UserAdminController::class, 'cambiarRol']);
-$router->register('eliminar_usuario', [UserAdminController::class, 'eliminar']);
+$router->register('tienda_admin', fn() => $storeController->getAdmin());
+$router->register('guardar_tienda', fn() => $storeController->save($in));
+$router->register('listar_usuarios', fn() => $userAdminController->listar());
+$router->register('cambiar_rol', fn() => $userAdminController->cambiarRol($in));
+$router->register('eliminar_usuario', fn() => $userAdminController->eliminar($in));
 
 /* ---------- Usuarios: edición por el administrador ---------- */
-$router->register('admin_actualizar_usuario', [UserAdminController::class, 'actualizar']);
+$router->register('admin_actualizar_usuario', fn() => $userAdminController->actualizar($in));
 
 /* ---------- Mi perfil (cliente o administrador sobre su propia cuenta) ---------- */
-$router->register('perfil_obtener', [ProfileController::class, 'obtener']);
-$router->register('perfil_actualizar', [ProfileController::class, 'actualizar']);
-$router->register('cambiar_password', [ProfileController::class, 'cambiarPassword']);
+$router->register('perfil_obtener', fn() => $profileController->obtener());
+$router->register('perfil_actualizar', fn() => $profileController->actualizar($in));
+$router->register('cambiar_password', fn() => $profileController->cambiarPassword($in));
 
 /* ---------- Restaurar elementos dados de baja ---------- */
-$router->register('listar_eliminados', function () use ($v, $productAdminController, $categoryAdminController) {
-            needAdmin();
-            switch ($v('tipo')) {
-                case 'producto':
-                    $productAdminController->listDeleted();
-                    break;
-                case 'categoria':
-                    $categoryAdminController->listDeleted();
-                    break;
-                case 'usuario':
-                    Response::json(['data' => UserAdminController::listarEliminados()]);
-                default:
-                    Response::error('Tipo no válido');
-            }
+$router->register('listar_eliminados', function () use ($v, $authService, $productAdminController, $categoryAdminController, $userAdminController) {
+    $authService->needAdmin();
+    switch ($v('tipo')) {
+        case 'producto':
+            $productAdminController->listDeleted();
+            break;
+        case 'categoria':
+            $categoryAdminController->listDeleted();
+            break;
+        case 'usuario':
+            Response::json(['data' => $userAdminController->listarEliminados()]);
+        default:
+            Response::error('Tipo no válido');
+    }
 });
-$router->register('restaurar', function () use ($v, $productAdminController, $categoryAdminController) {
-            needAdmin();
-            $rid = (int)$v('id');
-            switch ($v('tipo')) {
-                case 'producto':
-                    $productAdminController->restore($rid);
-                    break;
-                case 'categoria':
-                    $categoryAdminController->restore($rid);
-                    break;
-                case 'usuario':
-                    UserAdminController::restaurar($rid);
-                    Response::json();
-                default:
-                    Response::error('Tipo no válido');
-            }
+$router->register('restaurar', function () use ($v, $authService, $productAdminController, $categoryAdminController, $userAdminController) {
+    $authService->needAdmin();
+    $rid = (int)$v('id');
+    switch ($v('tipo')) {
+        case 'producto':
+            $productAdminController->restore($rid);
+            break;
+        case 'categoria':
+            $categoryAdminController->restore($rid);
+            break;
+        case 'usuario':
+            $userAdminController->restaurar($rid);
+            Response::json();
+        default:
+            Response::error('Tipo no válido');
+    }
 });
 
 /* ---------- Subida de imágenes (administrador) ---------- */
-$router->register('subir_imagen', function () use ($v) {
-            needAdmin();
-            $ruta = UploadService::uploadImage($_FILES['archivo'] ?? null, $v('destino', 'logo'));
-            Response::json(['ruta' => $ruta]);
+$router->register('subir_imagen', function () use ($v, $authService, $imageStorage) {
+    $authService->needAdmin();
+    $ruta = $imageStorage->store($_FILES['archivo'] ?? null, $v('destino', 'logo'));
+    Response::json(['ruta' => $ruta]);
 });
 
 /* ---------- Público: detalle de un producto ---------- */
-$router->register('detalle_producto', function () use ($catalogController, $v) {
-            $catalogController->getProductDetail((int)$v('id_producto'));
-});
+$router->register('detalle_producto', fn() => $catalogController->getProductDetail((int)$v('id_producto')));
 
-try {
-    $router->dispatch($a, $in);
-} catch (PDOException $e) {
-    $i = $e->errorInfo ?? [];
-    if (($i[0] ?? '') === '45000')      Response::error($i[2] ?? 'Operación no permitida');          // mensajes de SIGNAL
-    if (($i[1] ?? 0) == 1062)           Response::error('Ya existe un registro con ese correo o nombre');
-    Response::error('Error de base de datos', 500);
-}
+$exceptionHandler->run(fn() => $router->dispatch($a, $in));
