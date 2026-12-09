@@ -3,14 +3,15 @@
 namespace App\Controllers;
 
 use App\Core\Response;
-use App\Models\StoreSettings;
+use App\Domain\Entity\StoreSettings;
+use App\Repository\Contract\StoreSettingsRepositoryInterface;
 use App\Services\AuthService;
 use InvalidArgumentException;
 use RuntimeException;
 
 class StoreController
 {
-    public function __construct(private StoreSettings $store)
+    public function __construct(private StoreSettingsRepositoryInterface $store)
     {
     }
 
@@ -29,9 +30,10 @@ class StoreController
     {
         $user = AuthService::needAdmin();
         try {
-            $this->store->save($input, (int)$user['id_usuario']);
+            $settings = StoreSettings::fromArray($input + ['id_usuario' => (int) $user['id_usuario']]);
+            $this->store->save($settings);
         } catch (InvalidArgumentException | RuntimeException $e) {
-            Response::error($e->getMessage(), (int)$e->getCode() ?: 400);
+            Response::error($e->getMessage(), (int) $e->getCode() ?: 400);
         }
         Response::json();
     }

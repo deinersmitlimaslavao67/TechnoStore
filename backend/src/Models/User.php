@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Core\Database;
 use App\Domain\Enum\Role;
+use App\Repository\Pdo\TransactionManager;
 use PDO;
 use RuntimeException;
 
@@ -72,16 +73,7 @@ class User
 
     public static function transaction(callable $callback): mixed
     {
-        $pdo = self::pdo();
-        $pdo->beginTransaction();
-        try {
-            $result = $callback();
-            $pdo->commit();
-            return $result;
-        } catch (\Throwable $e) {
-            $pdo->rollBack();
-            throw $e;
-        }
+        return (new TransactionManager(self::pdo()))->transaction($callback);
     }
 
     public static function findForLogin(string $correo): ?array

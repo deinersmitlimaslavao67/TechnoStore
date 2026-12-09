@@ -6,24 +6,30 @@ use App\Core\Response;
 use App\Domain\Enum\Role;
 use App\Services\AuthService;
 use App\Services\WalletService;
+use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * Controlador de la billetera digital (saldo, recargas, movimientos y comprobantes).
  */
 class WalletController
 {
+    public function __construct(private WalletService $walletService)
+    {
+    }
+
     private static function param(array $params, string $key, string $default = ''): string
     {
         return isset($params[$key]) ? trim((string) $params[$key]) : $default;
     }
 
-    public static function saldo(array $params = []): void
+    public function saldo(array $params = []): void
     {
         $u = AuthService::needAuth();
-        Response::json(['saldo' => WalletService::getSaldo((int) $u['id_usuario'])]);
+        Response::json(['saldo' => $this->walletService->getSaldo((int) $u['id_usuario'])]);
     }
 
-    public static function recargar(array $params = []): void
+    public function recargar(array $params = []): void
     {
         // el cliente se recarga a sí mismo; el administrador puede recargar a otro usuario (id_usuario)
         $u = AuthService::needAuth();
@@ -32,21 +38,33 @@ class WalletController
             ? (int) $targetParam
             : (int) $u['id_usuario'];
 
-        $mov = WalletService::recargar($dest, self::param($params, 'monto'));
+        try {
+            $mov = $this->walletService->recargar($dest, self::param($params, 'monto'));
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            Response::error($e->getMessage(), (int) $e->getCode() ?: 400);
+        }
+
         Response::json(['saldo' => $mov['saldo'], 'message' => 'Recarga realizada']);
     }
 
-    public static function movimientos(array $params = []): void
+    public function movimientos(array $params = []): void
     {
         $u = AuthService::needAuth();
-        Response::json(['data' => WalletService::getMovimientos((int) $u['id_usuario'])]);
+        Response::json(['data' => $this->walletService->getMovimientos((int) $u['id_usuario'])]);
     }
 
-    public static function comprobante(array $params = []): void
+    public function comprobante(array $params = []): void
     {
         $u = AuthService::needAuth();
         $idPedido = (int) self::param($params, 'id_pedido', '0');
         $isAdmin  = ($u['rol'] ?? '') === Role::Administrador->value;
-        Response::json(['data' => WalletService::getComprobante($idPedido, (int) $u['id_usuario'], $isAdmin)]);
+
+        try {
+            $data = $this->walletService->getComprobante($idPedido, (int) $u['id_usuario'], $isAdmin);
+        } catch (RuntimeException $e) {
+            Response::error($e->getMessage(), (int) $e->getCode() ?: 404);
+        }
+
+        Response::json(['data' => $data]);
     }
 }

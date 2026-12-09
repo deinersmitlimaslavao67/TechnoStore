@@ -1,20 +1,17 @@
 <?php
 
-namespace App\Models;
+declare(strict_types=1);
+
+namespace App\Repository\Pdo;
 
 use App\Domain\Enum\OrderStatus;
-use PDO;
-use RuntimeException;
+use App\Repository\Contract\CartRepositoryInterface;
 
 /**
- * Modelo de carrito de compras (pedido en estado CARRITO y sus ítems).
+ * Implementación PDO del repositorio de carrito de compras.
  */
-class Cart
+class PdoCartRepository extends BaseRepository implements CartRepositoryInterface
 {
-    public function __construct(private PDO $db)
-    {
-    }
-
     public function findActiveCartId(int $userId): ?int
     {
         $row = $this->fetchOne(
@@ -44,9 +41,6 @@ class Cart
         );
     }
 
-    /**
-     * @return array{direccion: string, pais: string, ciudad: string, barrio: string}
-     */
     public function getShippingAddress(int $userId): array
     {
         $row = $this->fetchOne(
@@ -64,72 +58,42 @@ class Cart
 
     public function addItem(int $userId, int $productId, int $quantity): void
     {
-        $this->execute('CALL sp_agregar_al_carrito(?,?,?)', [$userId, $productId, max(1, $quantity)]);
+        $this->execute('CALL sp_agregar_al_carrito(?,?,?)', [$userId, $productId, $quantity]);
     }
 
-    public function updateItemQuantity(int $userId, int $productId, int $quantity): void
+    public function findActiveProductStock(int $productId): ?int
     {
-        $cartId = $this->findActiveCartId($userId);
-        if (!$cartId) {
-            throw new RuntimeException('Tu carrito está vacío', 400);
-        }
-
-        if ($quantity <= 0) {
-            $this->execute(
-                'DELETE FROM detalle_pedido WHERE id_pedido = ? AND id_producto = ?',
-                [$cartId, $productId]
-            );
-            return;
-        }
-
-        $product = $this->fetchOne(
+        $row = $this->fetchOne(
             'SELECT stock FROM producto WHERE id_producto = ? AND activo = TRUE',
             [$productId]
         );
-        if (!$product) {
-            throw new RuntimeException('El producto ya no está disponible', 400);
-        }
 
-        $stock = (int) $product['stock'];
-        if ($quantity > $stock) {
-            throw new RuntimeException("Solo hay $stock unidades disponibles", 400);
-        }
+        return $row ? (int) $row['stock'] : null;
+    }
 
+    public function updateItemQuantity(int $cartId, int $productId, int $quantity): void
+    {
         $this->execute(
             'UPDATE detalle_pedido SET cantidad = ? WHERE id_pedido = ? AND id_producto = ?',
             [$quantity, $cartId, $productId]
         );
     }
 
+    public function removeItem(int $cartId, int $productId): void
+    {
+        $this->execute(
+            'DELETE FROM detalle_pedido WHERE id_pedido = ? AND id_producto = ?',
+            [$cartId, $productId]
+        );
+    }
+
     public function clear(int $userId): void
     {
         $cartId = $this->findActiveCartId($userId);
-        if (!$cartId) {
+        if ($cartId === null) {
             return;
         }
 
         $this->execute('DELETE FROM detalle_pedido WHERE id_pedido = ?', [$cartId]);
-    }
-
-    private function fetchAll(string $sql, array $params = []): array
-    {
-        $st = $this->db->prepare($sql);
-        $st->execute($params);
-        $rows = $st->columnCount() ? $st->fetchAll() : [];
-        $st->closeCursor();
-        return $rows;
-    }
-
-    private function fetchOne(string $sql, array $params = []): ?array
-    {
-        $rows = $this->fetchAll($sql, $params);
-        return $rows[0] ?? null;
-    }
-
-    private function execute(string $sql, array $params = []): void
-    {
-        $st = $this->db->prepare($sql);
-        $st->execute($params);
-        $st->closeCursor();
     }
 }

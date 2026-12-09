@@ -17,11 +17,13 @@ use App\Controllers\WalletController;
 use App\Core\Database;
 use App\Core\Response;
 use App\Core\Router;
-use App\Models\Cart;
-use App\Models\Category;
-use App\Models\Order;
-use App\Models\Product;
-use App\Models\StoreSettings;
+use App\Repository\Pdo\PdoCartRepository;
+use App\Repository\Pdo\PdoCategoryRepository;
+use App\Repository\Pdo\PdoOrderRepository;
+use App\Repository\Pdo\PdoProductRepository;
+use App\Repository\Pdo\PdoStoreSettingsRepository;
+use App\Repository\Pdo\PdoWalletRepository;
+use App\Repository\Pdo\TransactionManager;
 use App\Services\AuthService;
 use App\Services\GeoService;
 use App\Services\OrderService;
@@ -162,20 +164,25 @@ function needAdmin()
 
 migrar();
 
-$productModel = new Product($db);
-$categoryModel = new Category($db);
-$storeSettingsModel = new StoreSettings($db);
-$cartModel = new Cart($db);
-$orderModel = new Order($db);
+$transactionManager = new TransactionManager($db);
 
-$orderService = new OrderService($orderModel, $cartModel);
+$productRepository = new PdoProductRepository($db);
+$categoryRepository = new PdoCategoryRepository($db);
+$storeSettingsRepository = new PdoStoreSettingsRepository($db);
+$cartRepository = new PdoCartRepository($db);
+$orderRepository = new PdoOrderRepository($db);
+$walletRepository = new PdoWalletRepository($db);
 
-$catalogController = new CatalogController($productModel, $categoryModel);
-$productAdminController = new ProductAdminController($productModel);
-$categoryAdminController = new CategoryAdminController($categoryModel);
-$storeController = new StoreController($storeSettingsModel);
-$cartController = new CartController($cartModel);
+$walletService = new WalletService($walletRepository, $transactionManager);
+$orderService = new OrderService($orderRepository, $cartRepository, $transactionManager, $walletService);
+
+$catalogController = new CatalogController($productRepository, $categoryRepository);
+$productAdminController = new ProductAdminController($productRepository);
+$categoryAdminController = new CategoryAdminController($categoryRepository);
+$storeController = new StoreController($storeSettingsRepository);
+$cartController = new CartController($cartRepository);
 $orderController = new OrderController($orderService);
+$walletController = new WalletController($walletService);
 
 $router = new Router();
 
@@ -235,10 +242,10 @@ $router->register('vaciar_carrito', function () use ($cartController) {
 });
 
 /* ---------- Dinero digital (saldo simulado) ---------- */
-$router->register('saldo_digital', [WalletController::class, 'saldo']);
-$router->register('recargar_saldo', [WalletController::class, 'recargar']);
-$router->register('movimientos_saldo', [WalletController::class, 'movimientos']);
-$router->register('obtener_comprobante', [WalletController::class, 'comprobante']);
+$router->register('saldo_digital', fn() => $walletController->saldo());
+$router->register('recargar_saldo', fn() => $walletController->recargar($in));
+$router->register('movimientos_saldo', fn() => $walletController->movimientos());
+$router->register('obtener_comprobante', fn() => $walletController->comprobante($in));
 $router->register('confirmar_pedido', function () use ($orderController, $in) {
     $orderController->confirm($in);
 });

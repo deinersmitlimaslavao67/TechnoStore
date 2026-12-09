@@ -3,14 +3,15 @@
 namespace App\Controllers;
 
 use App\Core\Response;
-use App\Models\Category;
+use App\Domain\Entity\Category;
+use App\Repository\Contract\CategoryRepositoryInterface;
 use App\Services\AuthService;
 use InvalidArgumentException;
 use RuntimeException;
 
 class CategoryAdminController
 {
-    public function __construct(private Category $categories)
+    public function __construct(private CategoryRepositoryInterface $categories)
     {
     }
 
@@ -18,12 +19,13 @@ class CategoryAdminController
     {
         AuthService::needAdmin();
         try {
-            $this->categories->create(
-                (string)($input['nombre'] ?? ''),
-                isset($input['descripcion']) ? (string)$input['descripcion'] : null
+            $category = new Category(
+                (string) ($input['nombre'] ?? ''),
+                isset($input['descripcion']) ? (string) $input['descripcion'] : null
             );
+            $this->categories->create($category);
         } catch (InvalidArgumentException | RuntimeException $e) {
-            Response::error($e->getMessage(), (int)$e->getCode() ?: 400);
+            Response::error($e->getMessage(), (int) $e->getCode() ?: 400);
         }
         Response::json();
     }
@@ -32,13 +34,15 @@ class CategoryAdminController
     {
         AuthService::needAdmin();
         try {
-            $this->categories->update(
-                (int)($input['id_categoria'] ?? 0),
-                (string)($input['nombre'] ?? ''),
-                isset($input['descripcion']) ? (string)$input['descripcion'] : null
+            $id = (int) ($input['id_categoria'] ?? 0);
+            $category = new Category(
+                (string) ($input['nombre'] ?? ''),
+                isset($input['descripcion']) ? (string) $input['descripcion'] : null,
+                $id
             );
+            $this->categories->update($id, $category);
         } catch (InvalidArgumentException | RuntimeException $e) {
-            Response::error($e->getMessage(), (int)$e->getCode() ?: 400);
+            Response::error($e->getMessage(), (int) $e->getCode() ?: 400);
         }
         Response::json();
     }
@@ -59,11 +63,10 @@ class CategoryAdminController
     public function restore(int $categoryId): void
     {
         AuthService::needAdmin();
-        try {
-            $this->categories->restore($categoryId);
-        } catch (RuntimeException $e) {
-            Response::error($e->getMessage(), (int)$e->getCode() ?: 400);
+        if (!$this->categories->existsDeleted($categoryId)) {
+            Response::error('Categoría no encontrada entre las eliminadas', 404);
         }
+        $this->categories->restore($categoryId);
         Response::json();
     }
 }

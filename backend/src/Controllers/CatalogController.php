@@ -3,14 +3,14 @@
 namespace App\Controllers;
 
 use App\Core\Response;
-use App\Models\Category;
-use App\Models\Product;
+use App\Repository\Contract\CategoryRepositoryInterface;
+use App\Repository\Contract\ProductRepositoryInterface;
 
 class CatalogController
 {
     public function __construct(
-        private Product $products,
-        private Category $categories
+        private ProductRepositoryInterface $products,
+        private CategoryRepositoryInterface $categories
     ) {
     }
 
