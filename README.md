@@ -32,11 +32,19 @@
 
 El proyecto se organiza en tres carpetas principales. Los puntos de entrada `index.php` y `reset-password.php` se mantienen en la raíz para conservar las URL actuales de XAMPP.
 
-* **`backend/`**: Endpoints PHP, servicios, configuración y scripts SQL.
-* **`fronted/`**: Interfaz web, hojas de estilo, JavaScript y recursos de frontend.
-* **`docs/`**: Anexos, evaluaciones, documentos de calidad y video del proyecto. El SRS está en `docs/Anexos/SRS/` y el modelo entidad-relación en `docs/Anexos/MER/`.
+* **`backend/`**: API REST en arquitectura POO (`backend/src/`), endpoints delgados (`api.php`, `routes.php`, `reporte.php`, `feedback.php`, `resources.php`, `health.php`), configuración y migraciones SQL (`backend/database/migrations/`).
+* **`frontend/`**: Interfaz web, hojas de estilo y JavaScript modular ES6 (`core/`, `services/`, `stores/`, `views/`).
+* **`bin/`**: Scripts CLI de mantenimiento (incluyendo el ejecutor de migraciones `bin/migrate.php`).
+* **`tests/`**: Pruebas automatizadas de backend (`tests/backend/`) y frontend (`tests/frontend/`).
+* **`docs/`**: Anexos, evaluaciones, documentos de calidad, ADR y video del proyecto. El SRS está en `docs/Anexos/SRS/` y el modelo entidad-relación en `docs/Anexos/MER/`.
 * **`logo/`** y **`banner/`**: Recursos públicos existentes que se mantienen en sus rutas para conservar las URL de imágenes ya guardadas en la base de datos.
 * **`vendor/`**: Dependencias externas gestionadas mediante Composer (incluyendo PHPMailer).
+
+### Arquitectura POO (`backend/src/`, namespace `App\`)
+* **`Core/`**: `Config`, `Container`, `Database`, `Request`, `Response`, `Router`, `ExceptionHandler`, `SessionInterface`/`NativeSession`, `RateLimiter` y `Middleware/` (`MethodGuard`, `CsrfMiddleware`, `AuthMiddleware`, `AdminMiddleware`, `SessionGuard`).
+* **`Domain/`**: Enums PHP 8.1 (`Role`, `OrderStatus`, `PaymentMethod`, `TransactionType`), entidades (`User`, `Product`, `Category`, `Order`, `OrderItem`, `Wallet`, `StoreSettings`), value objects (`Email`, `Money`, `Address`), eventos (`OrderStatusChanged`) y excepciones de dominio.
+* **`Repository/`**: Contratos (`Contract/`) e implementaciones PDO (`Pdo/`) extendiendo `BaseRepository` y `TransactionManager`.
+* **`Services/`**, **`Controllers/`**, **`Report/`** e **`Infrastructure/Mail/`**: Casos de uso con inyección de dependencias, patrón Strategy para reportes `.xlsx` y envío de correos desacoplado mediante `MailerInterface`.
 
 ---
 
@@ -59,13 +67,21 @@ Antes de iniciar, asegúrate de contar con lo siguiente:
    composer install
    ```
 
-2. **Crear la base de datos:** inicia Apache y MySQL en XAMPP, abre `http://localhost/phpmyadmin` e importa `backend/database/bdcatalogo.sql`. El script crea la base `catalogo_ecommerce` y las tablas, vistas, procedimientos y datos de ejemplo.
+2. **Crear la base de datos y ejecutar migraciones:** inicia Apache y MySQL en XAMPP, abre `http://localhost/phpmyadmin` e importa `backend/database/bdcatalogo.sql`. Luego ejecuta las migraciones versionadas:
+   ```bash
+   php bin/migrate.php
+   ```
 
-3. **Configurar la conexión:** por defecto se usan `127.0.0.1:3306`, la base `catalogo_ecommerce`, el usuario `root` y contraseña vacía (valores estándar de XAMPP). Si tu MySQL usa otros valores, configura en el entorno de Apache `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASS`. La contraseña no debe guardarse en Git.
+3. **Configurar variables de entorno:** revisa [`.env.example`](.env.example). Por defecto se usan `127.0.0.1:3306`, la base `catalogo_ecommerce`, el usuario `root` y contraseña vacía (valores estándar de XAMPP). Si tu instalación usa otros valores o deseas activar correo SMTP, defínelos con `SetEnv` en `.htaccess` (ignorado en Git) o en el entorno del servidor.
 
 4. **Abrir la tienda:** visita `http://localhost/TechnoStore/`. Si la conexión falla, revisa el log de errores de PHP/Apache y confirma que MySQL está iniciado, que importaste el esquema y que las credenciales corresponden.
 
-El envío de correo está desactivado por defecto y no es necesario para usar la tienda. Para activarlo, configura `MAIL_ENABLED=true`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASS` y `MAIL_FROM` en el entorno de Apache; luego instala las dependencias con Composer.
+## 🧪 Pruebas, Calidad y Flujo de Ramas
+
+* **Pruebas backend:** `php tests/backend/run.php`
+* **Lint y pruebas frontend:** `npm ci && npm run lint && npm test`
+* **CI (GitHub Actions):** cada Push o Pull Request hacia `dev` o `main` ejecuta `.github/workflows/ci.yml` (`composer validate`, `php -l`, pruebas backend, ESLint y Vitest).
+* **Convención de ramas:** todo desarrollo parte de `dev` actualizado y se integra mediante Pull Request hacia `dev` usando `.github/PULL_REQUEST_TEMPLATE.md`; únicamente el líder técnico integra `dev → main`.
 
 ## 📎 Recursos y anexos
 
