@@ -21,6 +21,12 @@ use App\Core\Middleware\AdminMiddleware;
 use App\Core\Middleware\AuthMiddleware;
 use App\Core\Middleware\CsrfMiddleware;
 use App\Core\Middleware\SessionGuard;
+use App\Infrastructure\Mail\MailConfig;
+use App\Infrastructure\Mail\MailerInterface as TransportMailerInterface;
+use App\Infrastructure\Mail\NullMailer;
+use App\Infrastructure\Mail\SmtpMailer;
+use App\Infrastructure\Mail\Template\OrderMailTemplate;
+use App\Infrastructure\Mail\Template\PasswordResetMailTemplate;
 use App\Report\DeliveredOrdersReport;
 use App\Report\PendingOrdersReport;
 use App\Report\ReportRegistry;
@@ -60,6 +66,7 @@ use App\Services\PasswordHasherInterface;
 use App\Services\PasswordResetService;
 use App\Services\PhpPasswordHasher;
 use App\Services\ProfileService;
+use App\Services\ReceiptNumberGenerator;
 use App\Services\ReportService;
 use App\Services\ResourcesService;
 use App\Services\UserAdminService;
@@ -147,9 +154,25 @@ final class Container
         $container->set(FeedbackRepository::class, static fn(self $c): FeedbackRepository => new FeedbackRepository($c->get(PDO::class)));
         $container->set(ReportRepository::class, static fn(self $c): ReportRepository => new ReportRepository($c->get(PDO::class)));
 
+        // Correo (infraestructura + plantillas)
+        $container->set(MailConfig::class, static fn(self $c): MailConfig => MailConfig::fromConfig($c->get(Config::class)));
+        $container->set(OrderMailTemplate::class, static fn(): OrderMailTemplate => new OrderMailTemplate());
+        $container->set(PasswordResetMailTemplate::class, static fn(): PasswordResetMailTemplate => new PasswordResetMailTemplate());
+        $container->set(TransportMailerInterface::class, static function (self $c): TransportMailerInterface {
+            $mailConfig = $c->get(MailConfig::class);
+            return $mailConfig->enabled ? new SmtpMailer($mailConfig) : new NullMailer(false);
+        });
+
         // Servicios
-        $container->set(MailerService::class, static fn(self $c): MailerService => new MailerService($c->get(PDO::class), $c->get(Config::class)));
+        $container->set(MailerService::class, static fn(self $c): MailerService => new MailerService(
+            $c->get(PDO::class),
+            $c->get(TransportMailerInterface::class),
+            $c->get(Config::class),
+            $c->get(OrderMailTemplate::class),
+            $c->get(PasswordResetMailTemplate::class)
+        ));
         $container->set(MailerInterface::class, static fn(self $c): MailerInterface => $c->get(MailerService::class));
+        $container->set(ReceiptNumberGenerator::class, static fn(): ReceiptNumberGenerator => new ReceiptNumberGenerator());
         $container->set(AuthService::class, static fn(self $c): AuthService => new AuthService(
             $c->get(UserRepositoryInterface::class),
             $c->get(PasswordHasherInterface::class),
@@ -176,7 +199,11 @@ final class Container
             $c->get(UserRepositoryInterface::class),
             $c->get(SessionInterface::class)
         ));
-        $container->set(WalletService::class, static fn(self $c): WalletService => new WalletService($c->get(WalletRepositoryInterface::class), $c->get(TransactionManager::class)));
+        $container->set(WalletService::class, static fn(self $c): WalletService => new WalletService(
+            $c->get(WalletRepositoryInterface::class),
+            $c->get(TransactionManager::class),
+            $c->get(ReceiptNumberGenerator::class)
+        ));
         $container->set(OrderService::class, static fn(self $c): OrderService => new OrderService(
             $c->get(OrderRepositoryInterface::class),
             $c->get(CartRepositoryInterface::class),

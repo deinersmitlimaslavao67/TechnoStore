@@ -1,27 +1,35 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
+use App\Domain\Entity\Wallet;
 use App\Domain\Enum\TransactionType;
-use App\Domain\Exception\InsufficientFundsException;
 use App\Domain\Exception\NotFoundException;
 use App\Domain\Exception\ValidationException;
-use App\Domain\ValueObject\Money;
+use App\Repository\Contract\TransactionManagerInterface;
 use App\Repository\Contract\WalletRepositoryInterface;
-use App\Repository\Pdo\TransactionManager;
 use LogicException;
 
 /**
- * Servicio de billetera digital: recargas, pagos, reembolsos, movimientos y comprobantes.
+ * Servicio instanciable de billetera digital: recargas, pagos, reembolsos, movimientos y comprobantes.
  */
 class WalletService
 {
-    public const RECARGA_MAX = 10000000;
+    public const RECARGA_MAX        = 10000000.0;
+    public const TOPE_DIARIO_DEFAULT = 20000000.0;
+
+    private ReceiptNumberGenerator $receiptGenerator;
 
     public function __construct(
         private WalletRepositoryInterface $wallets,
-        private TransactionManager $transactions
+        private TransactionManagerInterface $transactions,
+        ?ReceiptNumberGenerator $receiptGenerator = null,
+        private float $dailyRechargeLimit = self::TOPE_DIARIO_DEFAULT,
+        private float $maxRechargePerOperation = self::RECARGA_MAX
     ) {
+        $this->receiptGenerator = $receiptGenerator ?? new ReceiptNumberGenerator();
     }
 
     public function getSaldo(int $userId): float
@@ -30,7 +38,7 @@ class WalletService
     }
 
     /**
-     * Suma o resta saldo y registra el movimiento. Debe ejecutarse dentro de una transacción PDO.
+     * Suma o resta saldo y registra el movimiento. Debe ejecutarse dentro de una transacción.
      *
      * @return array{id: int, saldo: float}
      */
@@ -51,16 +59,11 @@ class WalletService
             throw new NotFoundException('Usuario no encontrado');
         }
 
-        $delta = $txType->isDebit() ? -$monto : $monto;
-        if (round($antes + $delta, 2) < 0) {
-            throw new InsufficientFundsException(
-                'Saldo digital insuficiente: tienes ' . Money::fromFloat($antes)->formatCop()
-                . ' y el pedido cuesta ' . Money::fromFloat($monto)->formatCop()
-            );
-        }
+        $wallet = new Wallet($userId, $antes);
+        $despues = $txType->isDebit() ? $wallet->debit($monto) : $wallet->credit($monto);
+        $delta = round($despues - $antes, 2);
 
         $this->wallets->adjustBalance($userId, $delta);
-        $despues = $this->wallets->getBalance($userId);
         $id = $this->wallets->insertTransaction($userId, $idPedido, $txType, $monto, $antes, $despues);
 
         return [
@@ -75,16 +78,22 @@ class WalletService
     public function recargar(int $userId, mixed $montoRaw): array
     {
         if (!is_numeric($montoRaw)) {
-            throw new InvalidArgumentException('Escribe un monto válido', 400);
+            throw new ValidationException('Escribe un monto válido');
         }
         $monto = round((float) $montoRaw, 2);
         if ($monto <= 0) {
-            throw new InvalidArgumentException('El monto debe ser mayor que cero', 400);
+            throw new ValidationException('El monto debe ser mayor que cero');
         }
-        if ($monto > self::RECARGA_MAX) {
-            throw new InvalidArgumentException(
-                'La recarga máxima por operación es $' . number_format(self::RECARGA_MAX, 0, ',', '.'),
-                400
+        if ($monto > $this->maxRechargePerOperation) {
+            throw new ValidationException(
+                'La recarga máxima por operación es $' . number_format($this->maxRechargePerOperation, 0, ',', '.')
+            );
+        }
+
+        $acumuladoHoy = $this->wallets->getDailyRechargeTotal($userId);
+        if ($this->dailyRechargeLimit > 0 && round($acumuladoHoy + $monto, 2) > $this->dailyRechargeLimit) {
+            throw new ValidationException(
+                'Superaste el tope diario de recarga ($' . number_format($this->dailyRechargeLimit, 0, ',', '.') . ')'
             );
         }
 
@@ -95,8 +104,8 @@ class WalletService
 
     public function emitirComprobante(int $idPedido, int $userId, int $idTransaccion, float $monto): string
     {
-        $id = $this->wallets->insertReceipt($idPedido, $userId, $idTransaccion, $monto);
-        $numero = 'COMP-' . str_pad((string) $id, 6, '0', STR_PAD_LEFT);
+        $id     = $this->wallets->insertReceipt($idPedido, $userId, $idTransaccion, $monto);
+        $numero = $this->receiptGenerator->generate($id);
         $this->wallets->setReceiptNumber($id, $numero);
 
         return $numero;

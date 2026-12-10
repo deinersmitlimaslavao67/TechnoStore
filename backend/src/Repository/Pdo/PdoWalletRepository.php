@@ -26,6 +26,18 @@ class PdoWalletRepository extends BaseRepository implements WalletRepositoryInte
         return $row !== null ? (float) $row['saldo_digital'] : null;
     }
 
+    public function getDailyRechargeTotal(int $userId): float
+    {
+        $row = $this->fetchOne(
+            'SELECT COALESCE(SUM(monto), 0) AS total
+             FROM transaccion_digital
+             WHERE id_usuario = ? AND tipo = ? AND DATE(fecha) = CURDATE()',
+            [$userId, TransactionType::Recarga->value]
+        );
+
+        return (float) ($row['total'] ?? 0);
+    }
+
     public function adjustBalance(int $userId, float $delta): void
     {
         $this->execute('UPDATE usuario SET saldo_digital = saldo_digital + ? WHERE id_usuario = ?', [$delta, $userId]);
