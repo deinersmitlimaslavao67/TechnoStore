@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-header('Content-Type: application/json; charset=utf-8');
-
 require_once __DIR__ . '/../src/autoload.php';
 
 use App\Core\ExceptionHandler;
+use App\Core\Request;
 use App\Core\Response;
 use App\Core\Router;
 
-$router = new Router();
-$router->register('health', function () {
+$request = Request::fromGlobals();
+$router  = new Router();
+$router->register('health', static function (): void {
     Response::json([
         'status'           => 'ok',
         'service'          => 'technostore-api',
@@ -19,6 +19,6 @@ $router->register('health', function () {
         'pdo_mysql_loaded' => extension_loaded('pdo_mysql'),
         'timestamp'        => date('c'),
     ]);
-});
+}, ['GET']);
 
-(new ExceptionHandler())->run(fn() => $router->dispatch('health'));
+(new ExceptionHandler())->run(static fn() => $router->dispatch('health', $request));

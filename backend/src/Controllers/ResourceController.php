@@ -18,10 +18,10 @@ class ResourceController
 
     public function listResources(): void
     {
-        if (!headers_sent()) {
-            header('Cache-Control: no-store');
-            header('X-Content-Type-Options: nosniff');
-        }
+        Response::sendHeaders([
+            'Cache-Control'          => 'no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
 
         Response::json(['categories' => $this->resources->collect()]);
     }

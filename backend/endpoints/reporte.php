@@ -11,11 +11,19 @@ require_once __DIR__ . '/../src/autoload.php';
 use App\Controllers\ReportController;
 use App\Core\Container;
 use App\Core\ExceptionHandler;
+use App\Core\Request;
 use App\Core\Router;
 
 $container = Container::bootstrap();
-$router = $container->get(Router::class);
+$request   = Request::fromGlobals();
+$router    = $container->get(Router::class);
 
-$router->register('download', static fn(array $params) => $container->get(ReportController::class)->download($params));
+$router->register(
+    'download',
+    static fn(array $params) => $container->get(ReportController::class)->download($params),
+    ['GET']
+);
 
-$container->get(ExceptionHandler::class)->run(static fn() => $router->dispatch('download', $_GET));
+$container->get(ExceptionHandler::class)->run(
+    static fn() => $router->dispatch('download', $request)
+);

@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Config;
-use App\Core\Response;
+use App\Core\Request;
 use App\Domain\Enum\Role;
+use App\Domain\Exception\DomainException;
+use App\Domain\Exception\ForbiddenException;
+use App\Domain\Exception\ValidationException;
 use App\Models\User;
-use RuntimeException;
 
 /**
  * Servicio instanciable de autenticación, manejo de sesión, hashes, roles y tokens de recuperación.
@@ -24,14 +26,14 @@ class AuthService
 
     public function currentUser(): ?array
     {
-        return $_SESSION['user'] ?? null;
+        return Request::current()->user();
     }
 
     public function needAuth(): array
     {
         $user = $this->currentUser();
         if (!$user) {
-            Response::error('Debes iniciar sesión', 401);
+            throw new DomainException('Debes iniciar sesión', 401);
         }
         return $user;
     }
@@ -40,7 +42,7 @@ class AuthService
     {
         $user = $this->needAuth();
         if (($user['rol'] ?? '') !== Role::Administrador->value) {
-            Response::error('Solo para administradores', 403);
+            throw new ForbiddenException('Solo para administradores');
         }
         return $user;
     }
@@ -77,27 +79,21 @@ class AuthService
 
     public function setSessionUser(array $user): array
     {
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_regenerate_id(true);
-        }
         unset($user['contrasena_hash']);
-        $_SESSION['user'] = $user;
+        Request::current()->setUser($user);
         return $user;
     }
 
     public function logout(): void
     {
-        $_SESSION = [];
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_destroy();
-        }
+        Request::current()->clearSession();
     }
 
     public function login(string $correo, string $password): array
     {
         $user = User::findForLogin($correo);
         if (!$user) {
-            Response::error('Correo o contraseña incorrectos', 401);
+            throw new DomainException('Correo o contraseña incorrectos', 401);
         }
 
         $ok = $this->verifyPassword($password, (string) $user['contrasena_hash']);
@@ -109,7 +105,7 @@ class AuthService
         }
 
         if (!$ok) {
-            Response::error('Correo o contraseña incorrectos', 401);
+            throw new DomainException('Correo o contraseña incorrectos', 401);
         }
 
         return $this->setSessionUser($user);
@@ -129,24 +125,24 @@ class AuthService
         $terminos  = $data['terminos'] ?? '';
 
         if ($nombre === '' || $apellido === '' || $correo === '') {
-            Response::error('Completa nombre, apellido y correo');
+            throw new ValidationException('Completa nombre, apellido y correo');
         }
         if (!filter_var($correo, FILTER_VALIDATE_EMAIL)) {
-            Response::error('Correo no válido');
+            throw new ValidationException('Correo no válido');
         }
         if (mb_strlen($telefono) > 20 || mb_strlen($direccion) > 255) {
-            Response::error('Teléfono o dirección demasiado largos');
+            throw new ValidationException('Teléfono o dirección demasiado largos');
         }
         foreach ([$pais, $ciudad, $barrio] as $parte) {
             if (mb_strlen($parte) > 100) {
-                Response::error('País, ciudad o barrio demasiado largos');
+                throw new ValidationException('País, ciudad o barrio demasiado largos');
             }
         }
         if (strlen($password) < 6) {
-            Response::error('La contraseña debe tener al menos 6 caracteres');
+            throw new ValidationException('La contraseña debe tener al menos 6 caracteres');
         }
         if ($terminos !== '1') {
-            Response::error('Debes aceptar los términos y condiciones para crear tu cuenta');
+            throw new ValidationException('Debes aceptar los términos y condiciones para crear tu cuenta');
         }
 
         $id = User::register([
@@ -174,7 +170,7 @@ class AuthService
     public function requestRecovery(string $correo): void
     {
         if (!filter_var($correo, FILTER_VALIDATE_EMAIL) || mb_strlen($correo) > 120) {
-            Response::error('Correo no válido');
+            throw new ValidationException('Correo no válido');
         }
 
         $cuenta = User::findActiveByEmail($correo);
@@ -211,35 +207,31 @@ class AuthService
     public function completeRecovery(string $token, string $newPassword): void
     {
         if (!$this->isValidTokenFormat($token, true)) {
-            Response::error('El enlace de recuperación no es válido o ya venció');
+            throw new ValidationException('El enlace de recuperación no es válido o ya venció');
         }
         if (strlen($newPassword) < 6) {
-            Response::error('La contraseña debe tener al menos 6 caracteres');
+            throw new ValidationException('La contraseña debe tener al menos 6 caracteres');
         }
 
         $hash = $this->hashToken($token);
-        try {
-            User::transaction(function () use ($hash, $newPassword) {
-                $registro = User::findValidRecoveryTokenForUpdate($hash);
-                if (!$registro) {
-                    throw new RuntimeException('El enlace de recuperación no es válido o ya venció');
-                }
-                $userId = (int) $registro['id_usuario'];
-                User::updatePasswordHash($userId, $this->hashPassword($newPassword));
-                User::markAllUserRecoveryTokensUsed($userId);
-            });
-        } catch (RuntimeException $e) {
-            Response::error($e->getMessage());
-        }
+        User::transaction(function () use ($hash, $newPassword) {
+            $registro = User::findValidRecoveryTokenForUpdate($hash);
+            if (!$registro) {
+                throw new ValidationException('El enlace de recuperación no es válido o ya venció');
+            }
+            $userId = (int) $registro['id_usuario'];
+            User::updatePasswordHash($userId, $this->hashPassword($newPassword));
+            User::markAllUserRecoveryTokensUsed($userId);
+        });
     }
 
     public function forgotPassword(string $correo): void
     {
         if (!filter_var($correo, FILTER_VALIDATE_EMAIL) || mb_strlen($correo) > 120) {
-            Response::error('Correo no válido');
+            throw new ValidationException('Correo no válido');
         }
         if (!$this->config->mailEnabled) {
-            Response::error('El servicio de correo no está configurado. Contacta al administrador.', 503);
+            throw new DomainException('El servicio de correo no está configurado. Contacta al administrador.', 503);
         }
 
         $cuenta = User::findActiveByEmail($correo);
@@ -258,28 +250,24 @@ class AuthService
     public function resetPassword(string $token, string $password, string $passwordConfirm): void
     {
         if (!$this->isValidTokenFormat($token, false)) {
-            Response::error('El enlace no es válido o ya venció.');
+            throw new ValidationException('El enlace no es válido o ya venció.');
         }
         if (strlen($password) < 6) {
-            Response::error('La contraseña debe tener al menos 6 caracteres.');
+            throw new ValidationException('La contraseña debe tener al menos 6 caracteres.');
         }
         if ($password !== $passwordConfirm) {
-            Response::error('Las contraseñas no coinciden.');
+            throw new ValidationException('Las contraseñas no coinciden.');
         }
 
         $tokenHash = $this->hashToken($token);
-        try {
-            User::transaction(function () use ($tokenHash, $password) {
-                $fila = User::findValidPasswordResetTokenForUpdate($tokenHash);
-                if (!$fila) {
-                    throw new RuntimeException('El enlace no es válido o ya venció.');
-                }
-                $uid = (int) $fila['id_usuario'];
-                User::updatePasswordHash($uid, $this->hashPassword($password), true);
-                User::deletePasswordResetTokensByUser($uid);
-            });
-        } catch (RuntimeException $e) {
-            Response::error($e->getMessage());
-        }
+        User::transaction(function () use ($tokenHash, $password) {
+            $fila = User::findValidPasswordResetTokenForUpdate($tokenHash);
+            if (!$fila) {
+                throw new ValidationException('El enlace no es válido o ya venció.');
+            }
+            $uid = (int) $fila['id_usuario'];
+            User::updatePasswordHash($uid, $this->hashPassword($password), true);
+            User::deletePasswordResetTokensByUser($uid);
+        });
     }
 }

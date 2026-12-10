@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\Request;
 use App\Core\Response;
 use App\Domain\Enum\Role;
+use App\Domain\Exception\ForbiddenException;
+use App\Domain\Exception\NotFoundException;
+use App\Domain\Exception\ValidationException;
 use App\Models\User;
 use App\Services\AuthService;
 
@@ -37,14 +41,14 @@ class UserAdminController
         $targetId = (int) $this->param($params, 'id_usuario', '0');
 
         if ($targetId === (int) $u['id_usuario']) {
-            Response::error('No puedes cambiar tu propio rol');
+            throw new ValidationException('No puedes cambiar tu propio rol');
         }
         $objetivo = User::findActiveRoleById($targetId);
         if (!$objetivo) {
-            Response::error('Usuario no encontrado', 404);
+            throw new NotFoundException('Usuario no encontrado');
         }
         if ($objetivo['rol'] !== Role::Cliente->value) {
-            Response::error('No puedes cambiar el rol de otro administrador', 403);
+            throw new ForbiddenException('No puedes cambiar el rol de otro administrador');
         }
 
         User::changeRole($targetId, $this->param($params, 'rol'));
@@ -57,14 +61,14 @@ class UserAdminController
         $targetId = (int) $this->param($params, 'id_usuario', '0');
 
         if ($targetId === (int) $u['id_usuario']) {
-            Response::error('No puedes eliminar tu propia cuenta');
+            throw new ValidationException('No puedes eliminar tu propia cuenta');
         }
         $objetivo = User::findActiveRoleById($targetId);
         if (!$objetivo) {
-            Response::error('Usuario no encontrado', 404);
+            throw new NotFoundException('Usuario no encontrado');
         }
         if ($objetivo['rol'] !== Role::Cliente->value) {
-            Response::error('No puedes eliminar otra cuenta de administrador', 403);
+            throw new ForbiddenException('No puedes eliminar otra cuenta de administrador');
         }
 
         User::softDelete($targetId);
@@ -78,14 +82,16 @@ class UserAdminController
         $data = $this->profileController->validateProfileData($params);
 
         if (!User::existsActive($uid)) {
-            Response::error('Usuario no encontrado', 404);
+            throw new NotFoundException('Usuario no encontrado');
         }
 
         User::updateProfile($uid, $data);
         $current = $this->auth->currentUser();
         if ($current && $uid === (int) $current['id_usuario']) {
-            $_SESSION['user']['nombre']   = $data['nombre'];
-            $_SESSION['user']['apellido'] = $data['apellido'];
+            Request::current()->updateUser([
+                'nombre'   => $data['nombre'],
+                'apellido' => $data['apellido'],
+            ]);
         }
         Response::json();
     }
@@ -100,7 +106,7 @@ class UserAdminController
     {
         $this->auth->needAdmin();
         if (!User::restore($userId)) {
-            Response::error('Usuario no encontrado entre los eliminados', 404);
+            throw new NotFoundException('Usuario no encontrado entre los eliminados');
         }
     }
 }

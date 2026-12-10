@@ -4,11 +4,11 @@ namespace App\Controllers;
 
 use App\Core\Response;
 use App\Domain\Entity\Product;
+use App\Domain\Exception\NotFoundException;
+use App\Domain\Exception\ValidationException;
 use App\Domain\ValueObject\Money;
 use App\Repository\Contract\ProductRepositoryInterface;
 use App\Services\AuthService;
-use InvalidArgumentException;
-use RuntimeException;
 
 class ProductAdminController
 {
@@ -33,25 +33,17 @@ class ProductAdminController
     public function create(array $input): void
     {
         $this->auth->needAdmin();
-        try {
-            $product = $this->buildProductEntity($input);
-            $this->products->create($product);
-        } catch (InvalidArgumentException | RuntimeException $e) {
-            Response::error($e->getMessage(), (int) $e->getCode() ?: 400);
-        }
+        $product = $this->buildProductEntity($input);
+        $this->products->create($product);
         Response::json();
     }
 
     public function update(array $input): void
     {
         $this->auth->needAdmin();
-        try {
-            $id = (int) ($input['id_producto'] ?? 0);
-            $product = $this->buildProductEntity($input, $id);
-            $this->products->update($id, $product);
-        } catch (InvalidArgumentException | RuntimeException $e) {
-            Response::error($e->getMessage(), (int) $e->getCode() ?: 400);
-        }
+        $id = (int) ($input['id_producto'] ?? 0);
+        $product = $this->buildProductEntity($input, $id);
+        $this->products->update($id, $product);
         Response::json();
     }
 
@@ -80,10 +72,10 @@ class ProductAdminController
         $this->auth->needAdmin();
         $row = $this->products->findDeletedCategoryStatus($productId);
         if (!$row) {
-            Response::error('Producto no encontrado entre los eliminados', 404);
+            throw new NotFoundException('Producto no encontrado entre los eliminados');
         }
         if (!(int) $row['activa']) {
-            Response::error('Primero restaura la categoría de este producto', 400);
+            throw new ValidationException('Primero restaura la categoría de este producto');
         }
         $this->products->restore($productId);
         Response::json();

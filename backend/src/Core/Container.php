@@ -89,7 +89,7 @@ final class Container
             return $this->instances[$id];
         }
         if (!isset($this->factories[$id])) {
-            throw new RuntimeException("Servicio no registrado en Container: {$id}", 500);
+            throw new RuntimeException("Servicio no registrado en Container: {$id}");
         }
 
         $instance = ($this->factories[$id])($this);
@@ -105,20 +105,11 @@ final class Container
         $container = new self();
 
         $container->set(Config::class, static fn(): Config => $config ?? Config::fromEnv());
+        $container->set(Request::class, static fn(): Request => Request::current(), false);
         $container->set(ExceptionHandler::class, static fn(): ExceptionHandler => new ExceptionHandler());
         $container->set(Router::class, static fn(): Router => new Router(), false);
-
-        $container->set(PDO::class, static function (self $c): PDO {
-            $pdo = Database::getConnection($c->get(Config::class));
-            if (!($pdo instanceof PDO)) {
-                throw new RuntimeException(
-                    'No se pudo conectar a MySQL. Verifica la configuración de base de datos.',
-                    500
-                );
-            }
-
-            return $pdo;
-        });
+        $container->set(Database::class, static fn(self $c): Database => new Database($c->get(Config::class)));
+        $container->set(PDO::class, static fn(self $c): PDO => $c->get(Database::class)->pdo());
 
         $container->set(TransactionManager::class, static fn(self $c): TransactionManager => new TransactionManager($c->get(PDO::class)));
 

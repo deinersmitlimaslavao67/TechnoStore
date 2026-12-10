@@ -31,12 +31,8 @@ class StoreController
     public function save(array $input): void
     {
         $user = $this->auth->needAdmin();
-        try {
-            $settings = StoreSettings::fromArray($input + ['id_usuario' => (int) $user['id_usuario']]);
-            $this->store->save($settings);
-        } catch (InvalidArgumentException | RuntimeException $e) {
-            Response::error($e->getMessage(), (int) $e->getCode() ?: 400);
-        }
+        $settings = StoreSettings::fromArray($input + ['id_usuario' => (int) $user['id_usuario']]);
+        $this->store->save($settings);
         Response::json();
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Core\Response;
+use App\Domain\Exception\NotFoundException;
 use App\Repository\Contract\CategoryRepositoryInterface;
 use App\Repository\Contract\ProductRepositoryInterface;
 
@@ -38,7 +39,7 @@ class CatalogController
     {
         $product = $this->products->findPublicById($productId);
         if (!$product) {
-            Response::error('Este producto ya no está disponible', 404);
+            throw new NotFoundException('Este producto ya no está disponible');
         }
         Response::json(['data' => $product]);
     }

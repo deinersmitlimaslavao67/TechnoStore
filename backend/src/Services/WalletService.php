@@ -3,12 +3,13 @@
 namespace App\Services;
 
 use App\Domain\Enum\TransactionType;
+use App\Domain\Exception\InsufficientFundsException;
+use App\Domain\Exception\NotFoundException;
+use App\Domain\Exception\ValidationException;
 use App\Domain\ValueObject\Money;
 use App\Repository\Contract\WalletRepositoryInterface;
 use App\Repository\Pdo\TransactionManager;
-use InvalidArgumentException;
 use LogicException;
-use RuntimeException;
 
 /**
  * Servicio de billetera digital: recargas, pagos, reembolsos, movimientos y comprobantes.
@@ -42,20 +43,19 @@ class WalletService
 
         $monto = round($monto, 2);
         if ($monto <= 0) {
-            throw new RuntimeException('Monto inválido', 400);
+            throw new ValidationException('Monto inválido');
         }
 
         $antes = $this->wallets->getBalanceForUpdate($userId);
         if ($antes === null) {
-            throw new RuntimeException('Usuario no encontrado', 404);
+            throw new NotFoundException('Usuario no encontrado');
         }
 
         $delta = $txType->isDebit() ? -$monto : $monto;
         if (round($antes + $delta, 2) < 0) {
-            throw new RuntimeException(
+            throw new InsufficientFundsException(
                 'Saldo digital insuficiente: tienes ' . Money::fromFloat($antes)->formatCop()
-                . ' y el pedido cuesta ' . Money::fromFloat($monto)->formatCop(),
-                400
+                . ' y el pedido cuesta ' . Money::fromFloat($monto)->formatCop()
             );
         }
 
@@ -129,7 +129,7 @@ class WalletService
     {
         $c = $this->wallets->findReceiptByOrder($idPedido);
         if (!$c || (!$isAdmin && (int) $c['id_usuario'] !== $requestUserId)) {
-            throw new RuntimeException('Comprobante no encontrado', 404);
+            throw new NotFoundException('Comprobante no encontrado');
         }
 
         unset($c['id_usuario']);
