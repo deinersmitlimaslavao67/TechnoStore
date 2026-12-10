@@ -33,6 +33,10 @@ config.php
 # Configuración SMTP local de Apache (contiene secretos)
 /.htaccess
 
-# Esquemas iniciales necesarios para desplegar
+# Esquemas y migraciones necesarios para desplegar
 !database/
 !features/feedback/schema.sql
+!backend/database/
+!backend/database/migrations/
+!backend/database/migrations/*.sql
+!backend/src/Core/Config.php

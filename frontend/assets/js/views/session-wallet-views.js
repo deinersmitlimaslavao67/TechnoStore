@@ -1,29 +1,47 @@
-/* ---------- Dinero digital (saldo simulado, NO es dinero real) ---------- */
-const PAY_DIGITAL = 'Dinero digital'; // debe coincidir con METODO_DIGITAL del backend
-const RECARGA_MAX = 10000000; // mismo tope por recarga que el backend
-const SALDO_MAX = 15000000; // tope de saldo acumulado para estabilidad UI (H-05)
+import {
+  $,
+  $$,
+  busy,
+  clearFieldError,
+  clearFormErrors,
+  closeModal,
+  esc,
+  money,
+  openModal,
+  showFieldError,
+  validateFieldList
+} from '../core/dom.js';
+
+export const PAY_DIGITAL = 'Dinero digital';
+export const RECARGA_MAX = 10000000;
+const SALDO_MAX = 15000000;
 const WALLET_PAGE_SIZE = 5;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const fechaCorta = f => f ? String(f).slice(0, 16).replace('T', ' ') : '';
+const ORDER_STATE_PILL = {
+  PENDIENTE: 'y',
+  PAGADO: 'ok',
+  ENVIADO: 'ok',
+  ENTREGADO: 'ok',
+  CANCELADO: 'low'
+};
 
-class WalletManager {
-  /**
-   * Gestiona el saldo simulado, recargas, historial paginado de movimientos y comprobantes.
-   */
+const fechaCorta = f => (f ? String(f).slice(0, 16).replace('T', ' ') : '');
+
+export class WalletManager {
   #balance = null;
   #busy = false;
   #movements = [];
   #page = 1;
-  #apiClient;
+  #walletService;
+  #sessionStore;
   #toast;
-  #getUser;
   #onBalanceChange;
   #onOpenProfile;
 
-  constructor({ apiClient, toast, getUser, onBalanceChange = null, onOpenProfile = null } = {}) {
-    this.#apiClient = apiClient;
+  constructor({ walletService, sessionStore, toast, onBalanceChange = null, onOpenProfile = null }) {
+    this.#walletService = walletService;
+    this.#sessionStore = sessionStore;
     this.#toast = toast;
-    this.#getUser = getUser || (() => null);
     this.#onBalanceChange = onBalanceChange;
     this.#onOpenProfile = onOpenProfile;
     this.#bindEvents();
@@ -77,8 +95,8 @@ class WalletManager {
     this.paintSaldo();
   }
 
-  setBusy(busy) {
-    this.#busy = !!busy;
+  setBusy(isBusy) {
+    this.#busy = !!isBusy;
     const button = $('#wBtn');
     if (button) button.disabled = this.#busy;
     $$('#wQuick [data-m]').forEach(item => {
@@ -90,7 +108,7 @@ class WalletManager {
 
   paintSaldo() {
     const navWallet = $('#navWallet');
-    if (navWallet) navWallet.hidden = !this.#getUser();
+    if (navWallet) navWallet.hidden = !this.#sessionStore.isAuthenticated();
     const text = this.#balance === null ? '…' : money(this.#balance);
     const navAmount = $('#walletAmt');
     const bigAmount = $('#wBig');
@@ -100,11 +118,11 @@ class WalletManager {
   }
 
   async refreshSaldo() {
-    if (!this.#getUser()) {
+    if (!this.#sessionStore.isAuthenticated()) {
       this.clear();
       return null;
     }
-    const result = await this.#apiClient.get('saldo_digital');
+    const result = await this.#walletService.getBalance();
     if (result.success) {
       const previous = this.#balance;
       this.#balance = +result.saldo;
@@ -121,9 +139,9 @@ class WalletManager {
     return this.#balance;
   }
 
-  async recargar(monto, fromForm = false) {
+  async recargar(montoRaw, fromForm = false) {
     if (this.#busy) return false;
-    monto = Math.round(+monto);
+    const monto = Math.round(+montoRaw);
     if (!(monto > 0)) {
       if (fromForm) showFieldError($('#wMonto'), 'Escribe un monto mayor a $0.');
       this.#toast.show('Escribe un monto válido', true);
@@ -147,7 +165,7 @@ class WalletManager {
     clearFieldError($('#wMonto'));
     this.setBusy(true);
     try {
-      const result = await this.#apiClient.post('recargar_saldo', { monto });
+      const result = await this.#walletService.recharge(monto);
       if (!result.success) {
         this.#toast.show(result.error || 'No se pudo recargar', true);
         return false;
@@ -172,13 +190,16 @@ class WalletManager {
       REEMBOLSO: ['Reembolso', 'ok', 'in'],
       PAGO: ['Pago de pedido', 'y', 'out']
     };
-    $('#wMovs').innerHTML = pageRows.length ? pageRows.map(m => {
-      const [name, pill, direction] = mov[m.tipo] || [m.tipo, '', 'in'];
-      return `<tr><td>${esc(fechaCorta(m.fecha))}</td>
-      <td><span class="pill ${pill}">${esc(name)}</span>${m.id_pedido ? ` <span class="sub">pedido #${+m.id_pedido}</span>` : ''}</td>
-      <td class="mv ${direction}">${direction === 'in' ? '+' : '−'}${money(m.monto)}</td><td>${money(m.saldo_posterior)}</td>
-      <td>${m.comprobante ? `<button type="button" class="btn ghost sm" data-receipt="${+m.id_pedido}">${esc(m.comprobante)}</button>` : '—'}</td></tr>`;
-    }).join('') : '<tr><td colspan="5" style="text-align:center;color:var(--mut);padding:2rem">Aún no tienes movimientos.</td></tr>';
+    const body = $('#wMovs');
+    if (body) {
+      body.innerHTML = pageRows.length ? pageRows.map(m => {
+        const [name, pill, direction] = mov[m.tipo] || [m.tipo, '', 'in'];
+        return `<tr><td>${esc(fechaCorta(m.fecha))}</td>
+        <td><span class="pill ${pill}">${esc(name)}</span>${m.id_pedido ? ` <span class="sub">pedido #${+m.id_pedido}</span>` : ''}</td>
+        <td class="mv ${direction}">${direction === 'in' ? '+' : '−'}${money(m.monto)}</td><td>${money(m.saldo_posterior)}</td>
+        <td>${m.comprobante ? `<button type="button" class="btn ghost sm" data-receipt="${+m.id_pedido}">${esc(m.comprobante)}</button>` : '—'}</td></tr>`;
+      }).join('') : '<tr><td colspan="5" style="text-align:center;color:var(--mut);padding:2rem">Aún no tienes movimientos.</td></tr>';
+    }
 
     const pager = $('#wMovsPager');
     if (!pager) return;
@@ -198,71 +219,62 @@ class WalletManager {
   }
 
   async loadMovs() {
-    const result = await this.#apiClient.get('movimientos_saldo');
+    const result = await this.#walletService.getMovements();
     this.#movements = result.success ? result.data : [];
     this.#page = 1;
     this.renderMovsPage();
   }
 
   async verComprobante(idPedido) {
-    const result = await this.#apiClient.get('obtener_comprobante', { id_pedido: idPedido });
+    const result = await this.#walletService.getReceipt(idPedido);
     if (!result.success) return this.#toast.show(result.error || 'No se pudo cargar el comprobante', true);
     const c = result.data;
     $('#compBody').innerHTML = `<div class="rcpt-h"><b>${esc($('#storeTitle').textContent)}</b><span class="sub">Comprobante de pago virtual · dinero digital</span><div class="rcpt-n">${esc(c.numero)}</div></div>
-    <div class="rcpt-i"><div><span>Cliente:</span> ${esc(c.cliente)}</div><div><span>Correo:</span> ${esc(c.correo)}</div><div><span>Pedido:</span> #${+c.id_pedido} · <span class="pill ${ESTADO[c.estado] || ''}">${esc(c.estado)}</span></div><div><span>Fecha:</span> ${esc(fechaCorta(c.fecha_emision))}</div><div><span>Método de pago:</span> ${esc(c.metodo_pago)}</div></div>
+    <div class="rcpt-i"><div><span>Cliente:</span> ${esc(c.cliente)}</div><div><span>Correo:</span> ${esc(c.correo)}</div><div><span>Pedido:</span> #${+c.id_pedido} · <span class="pill ${ORDER_STATE_PILL[c.estado] || ''}">${esc(c.estado)}</span></div><div><span>Fecha:</span> ${esc(fechaCorta(c.fecha_emision))}</div><div><span>Método de pago:</span> ${esc(c.metodo_pago)}</div></div>
     <div class="tw"><table style="min-width:0"><thead><tr><th>Producto</th><th>Cant.</th><th>Subtotal</th></tr></thead><tbody>${c.items.map(i => `<tr><td>${esc(i.producto)}<div class="sub">${money(i.precio_unitario)} c/u</div></td><td>${+i.cantidad}</td><td>${money(i.subtotal)}</td></tr>`).join('')}</tbody></table></div>
     <div class="rcpt-t"><span>Total pagado</span><span>${money(c.monto)}</span></div>
     <p class="rcpt-w">Documento simulado con fines académicos. No tiene validez fiscal.</p>`;
-    open('mComp');
+    openModal('mComp');
   }
 }
 
-class AuthManager {
-  /**
-   * Gestiona la sesión del usuario, modales de autenticación y formularios de acceso/registro/recuperación.
-   */
-  #user = null;
+export class AuthManager {
   #resetToken = null;
-  #apiClient;
+  #authService;
+  #sessionStore;
   #loader;
   #toast;
   #onSessionStart;
   #onSessionClear;
+  #onOpenTerms;
+  #onNavigateCatalog;
 
-  constructor({ apiClient, loader, toast, onSessionStart = null, onSessionClear = null } = {}) {
-    this.#apiClient = apiClient;
+  constructor({
+    authService,
+    sessionStore,
+    loader,
+    toast,
+    onSessionStart = null,
+    onSessionClear = null,
+    onOpenTerms = null,
+    onNavigateCatalog = null
+  }) {
+    this.#authService = authService;
+    this.#sessionStore = sessionStore;
     this.#loader = loader;
     this.#toast = toast;
     this.#onSessionStart = onSessionStart;
     this.#onSessionClear = onSessionClear;
+    this.#onOpenTerms = onOpenTerms;
+    this.#onNavigateCatalog = onNavigateCatalog;
     this.#resetToken = new URLSearchParams(location.search).get('reset');
+    this.#sessionStore.subscribe(() => this.paintUser());
     this.#bindEvents();
     if (this.#resetToken) this.open('reset');
   }
 
-  get user() {
-    return this.#user;
-  }
-
-  isAuthenticated() {
-    return !!this.#user;
-  }
-
-  isAdmin() {
-    return !!(this.#user && this.#user.rol === 'ADMINISTRADOR');
-  }
-
-  setUser(user) {
-    this.#user = user || null;
-    try {
-      if (this.#user) localStorage.setItem('currentUser', JSON.stringify(this.#user));
-      else localStorage.removeItem('currentUser');
-    } catch {}
-    this.paintUser();
-  }
-
   paintUser() {
-    const user = this.#user;
+    const user = this.#sessionStore.user;
     $('#navLogin').hidden = !!user;
     $('#navReg').hidden = !!user;
     $('#navLogout').hidden = !user;
@@ -284,29 +296,29 @@ class AuthManager {
 
   open(tab = 'login') {
     this.switchTab(tab);
-    open('mAuth');
+    openModal('mAuth');
   }
 
   async syncSession() {
-    const result = await this.#apiClient.get('sesion');
-    this.setUser(result.success ? result.user : null);
-    if (this.#user) {
-      this.#onSessionStart?.(this.#user);
+    const result = await this.#authService.getSession();
+    this.#sessionStore.setUser(result.success ? result.user : null);
+    if (this.#sessionStore.isAuthenticated()) {
+      this.#onSessionStart?.(this.#sessionStore.user);
     } else {
       this.#onSessionClear?.();
     }
   }
 
   async startSession(user) {
-    this.setUser(user);
-    close('mAuth');
+    this.#sessionStore.setUser(user);
+    closeModal('mAuth');
     this.#onSessionStart?.(user);
     this.#toast.show(`¡Bienvenido, ${user.nombre}!`);
   }
 
   async login(correo, password) {
     const result = await this.#loader.track(
-      this.#apiClient.post('login', { correo, password }),
+      this.#authService.login(correo, password),
       'Iniciando sesión…'
     );
     if (!result.success) {
@@ -318,39 +330,53 @@ class AuthManager {
   }
 
   async logout() {
-    await this.#apiClient.post('logout', {});
-    this.setUser(null);
+    await this.#authService.logout();
+    this.#sessionStore.setUser(null);
     this.#onSessionClear?.();
-    show('catalog');
+    this.#onNavigateCatalog?.();
     this.#toast.show('Sesión cerrada');
   }
 
   #bindEvents() {
-    $$('#authTabs button').forEach(b => b.onclick = () => this.switchTab(b.dataset.a));
-    $('#navLogin').onclick = () => this.open('login');
-    $('#navReg').onclick = () => this.open('reg');
-    $('#navLogout').onclick = () => this.logout();
-    $('#forgotLink').onclick = () => {
-      $('#forgotEmail').value = $('#lEmail').value.trim();
-      this.switchTab('forgot');
-    };
-    $$('[data-auth-back]').forEach(b => b.onclick = () => this.switchTab('login'));
+    $$('#authTabs button').forEach(b => { b.onclick = () => this.switchTab(b.dataset.a); });
+    const navLogin = $('#navLogin');
+    const navReg = $('#navReg');
+    const navLogout = $('#navLogout');
+    const forgotLink = $('#forgotLink');
+    if (navLogin) navLogin.onclick = () => this.open('login');
+    if (navReg) navReg.onclick = () => this.open('reg');
+    if (navLogout) navLogout.onclick = () => this.logout();
+    if (forgotLink) {
+      forgotLink.onclick = () => {
+        $('#forgotEmail').value = $('#lEmail').value.trim();
+        this.switchTab('forgot');
+      };
+    }
+    $$('[data-auth-back]').forEach(b => { b.onclick = () => this.switchTab('login'); });
 
-    $('#fAuth').onsubmit = e => this.#handleLoginSubmit(e);
-    $('#fForgot').onsubmit = e => this.#handleForgotSubmit(e);
-    $('#fReset').onsubmit = e => this.#handleResetSubmit(e);
-    $('#fReg').onsubmit = e => this.#handleRegisterSubmit(e);
-    $('#rTerms').onclick = e => {
-      if (e.target.checked) {
-        e.preventDefault();
-        openTerms();
-      }
-    }; // para marcarla hay que leer
+    const fAuth = $('#fAuth');
+    const fForgot = $('#fForgot');
+    const fReset = $('#fReset');
+    const fReg = $('#fReg');
+    const rTerms = $('#rTerms');
+    if (fAuth) fAuth.onsubmit = e => this.#handleLoginSubmit(e);
+    if (fForgot) fForgot.onsubmit = e => this.#handleForgotSubmit(e);
+    if (fReset) fReset.onsubmit = e => this.#handleResetSubmit(e);
+    if (fReg) fReg.onsubmit = e => this.#handleRegisterSubmit(e);
+    if (rTerms) {
+      rTerms.onclick = e => {
+        if (e.target.checked) {
+          e.preventDefault();
+          this.#onOpenTerms?.();
+        }
+      };
+    }
   }
 
   #handleLoginSubmit(e) {
     e.preventDefault();
-    const emailEl = $('#lEmail'), passEl = $('#lPass');
+    const emailEl = $('#lEmail');
+    const passEl = $('#lPass');
     const ok = validateFieldList([
       [emailEl, EMAIL_RE.test(emailEl.value.trim()), 'Ingresa un correo electrónico válido.'],
       [passEl, passEl.value.length > 0, 'Ingresa tu contraseña.']
@@ -364,9 +390,7 @@ class AuthManager {
     const emailEl = $('#forgotEmail');
     if (!validateFieldList([[emailEl, EMAIL_RE.test(emailEl.value.trim()), 'Ingresa un correo electrónico válido.']])) return;
     const btn = $('#fForgot button[type="submit"]');
-    const r = await busy(btn, this.#apiClient.post('forgot_password', {
-      correo: emailEl.value.trim()
-    }));
+    const r = await busy(btn, this.#authService.forgotPassword(emailEl.value.trim()));
     if (!r.success) return this.#toast.show(r.error || 'No se pudo solicitar el enlace', true);
     $('#fForgot').reset();
     clearFormErrors($('#fForgot'));
@@ -376,14 +400,15 @@ class AuthManager {
 
   async #handleResetSubmit(e) {
     e.preventDefault();
-    const p1 = $('#resetPass'), p2 = $('#resetPassConfirm');
+    const p1 = $('#resetPass');
+    const p2 = $('#resetPassConfirm');
     const ok = validateFieldList([
       [p1, p1.value.length >= 6, 'La nueva contraseña debe tener al menos 6 caracteres.'],
       [p2, p2.value === p1.value && p2.value.length > 0, 'Las contraseñas no coinciden.']
     ]);
     if (!ok) return;
     const btn = $('#fReset button[type="submit"]');
-    const r = await busy(btn, this.#apiClient.post('reset_password', {
+    const r = await busy(btn, this.#authService.resetPassword({
       token: this.#resetToken,
       password: p1.value,
       password_confirmacion: p2.value
@@ -399,7 +424,12 @@ class AuthManager {
 
   async #handleRegisterSubmit(e) {
     e.preventDefault();
-    const nom = $('#rNom'), ape = $('#rApe'), emailEl = $('#rEmail'), p1 = $('#rPass'), p2 = $('#rPass2'), tel = $('#rTel');
+    const nom = $('#rNom');
+    const ape = $('#rApe');
+    const emailEl = $('#rEmail');
+    const p1 = $('#rPass');
+    const p2 = $('#rPass2');
+    const tel = $('#rTel');
     const telVal = tel.value.trim();
     const ok = validateFieldList([
       [nom, nom.value.trim().length > 0, 'Ingresa tu nombre.'],
@@ -412,13 +442,13 @@ class AuthManager {
     if (!ok) return;
     if (!$('#rTerms').checked) {
       this.#toast.show('Debes leer y aceptar los términos y condiciones', true);
-      return openTerms();
+      return this.#onOpenTerms?.();
     }
 
     const correo = emailEl.value.trim();
     const password = p1.value;
     const btn = $('#fReg button:not([data-close])');
-    const r = await busy(btn, this.#loader.track(this.#apiClient.post('registrar', {
+    const r = await busy(btn, this.#loader.track(this.#authService.register({
       nombre: nom.value.trim(),
       apellido: ape.value.trim(),
       correo,
@@ -439,57 +469,3 @@ class AuthManager {
     else await this.login(correo, password);
   }
 }
-
-/* ---------- Instancias y navegación ---------- */
-const walletManager = new WalletManager({
-  apiClient,
-  toast: toastManager,
-  getUser: () => authManager.user,
-  onBalanceChange: () => {
-    if (typeof paintPayInfo === 'function') paintPayInfo();
-  },
-  onOpenProfile: () => show('profile')
-});
-
-const authManager = new AuthManager({
-  apiClient,
-  loader: Loader,
-  toast: toastManager,
-  onSessionStart: () => {
-    if (typeof refreshCart === 'function') refreshCart();
-    walletManager.refreshSaldo();
-  },
-  onSessionClear: () => {
-    if (typeof resetCartState === 'function') resetCartState();
-    walletManager.clear();
-  }
-});
-
-function show(v) {
-  if (v === 'admin' && !authManager.isAdmin()) return toast('Solo los administradores pueden entrar al panel', true);
-  if ((v === 'cart' || v === 'orders' || v === 'profile') && !authManager.isAuthenticated()) return authManager.open();
-  $('#home').hidden = v !== 'catalog';
-  scrollTo(0, 0);
-  $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
-  $$('nav [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  const jobs = [sleep(250)]; // el círculo se ve al menos un instante al cambiar de sección
-  if (v === 'orders') jobs.push(loadOrders());
-  if (v === 'profile') jobs.push(profileManager.loadProfile(), walletManager.refreshSaldo(), walletManager.loadMovs());
-  if (v === 'cart') jobs.push(loadCart());
-  if (v === 'admin') jobs.push(loadAdmin());
-  Loader.track(Promise.all(jobs), 'Cargando…', 0);
-}
-
-$$('nav [data-v]').forEach(b => b.onclick = () => show(b.dataset.v));
-$$('.tabs [data-t]').forEach(b => b.onclick = () => {
-  $$('#v-admin .tabs button').forEach(x => x.classList.toggle('on', x === b));
-  $$('.panel').forEach(p => p.classList.toggle('on', p.id === 't-' + b.dataset.t));
-});
-
-Object.assign(window.TechnoStore, {
-  AuthManager,
-  WalletManager,
-  authManager,
-  walletManager,
-  show
-});

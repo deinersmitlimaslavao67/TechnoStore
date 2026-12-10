@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Core\Config;
 use App\Core\Response;
 use App\Domain\Enum\Role;
 use App\Models\User;
@@ -14,8 +15,11 @@ use RuntimeException;
  */
 class AuthService
 {
-    public function __construct(private MailerService $mailer)
+    private Config $config;
+
+    public function __construct(private MailerService $mailer, ?Config $config = null)
     {
+        $this->config = $config ?? Config::fromEnv();
     }
 
     public function currentUser(): ?array
@@ -174,7 +178,7 @@ class AuthService
         }
 
         $cuenta = User::findActiveByEmail($correo);
-        if ($cuenta && !MAIL_ENABLED) {
+        if ($cuenta && !$this->config->mailEnabled) {
             error_log('[solicitar_recuperacion] MAIL_ENABLED está desactivado; no se pudo enviar el enlace.');
         } elseif ($cuenta && !class_exists(\PHPMailer\PHPMailer\PHPMailer::class)) {
             error_log('[solicitar_recuperacion] PHPMailer no está instalado; ejecuta composer install.');
@@ -186,7 +190,7 @@ class AuthService
                 $generated = $this->generateToken();
                 User::createRecoveryToken($userId, $generated['hash']);
 
-                $urlBase = APP_URL;
+                $urlBase = $this->config->appUrl;
                 if ($urlBase === '') {
                     $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
                     $host = $_SERVER['SERVER_NAME'] ?? 'localhost';
@@ -234,7 +238,7 @@ class AuthService
         if (!filter_var($correo, FILTER_VALIDATE_EMAIL) || mb_strlen($correo) > 120) {
             Response::error('Correo no válido');
         }
-        if (!MAIL_ENABLED) {
+        if (!$this->config->mailEnabled) {
             Response::error('El servicio de correo no está configurado. Contacta al administrador.', 503);
         }
 
@@ -244,7 +248,7 @@ class AuthService
             $generated = $this->generateToken();
             User::replacePasswordResetToken($userId, $generated['hash']);
 
-            $url = APP_URL . '/reset-password.php?token=' . rawurlencode($generated['token']);
+            $url = $this->config->appUrl . '/reset-password.php?token=' . rawurlencode($generated['token']);
             if (!$this->mailer->sendPasswordReset($correo, (string) $cuenta['nombre'], $url)) {
                 User::deletePasswordResetTokenByHash($generated['hash']);
             }
