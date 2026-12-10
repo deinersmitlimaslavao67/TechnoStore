@@ -4,26 +4,30 @@ declare(strict_types=1);
 
 namespace App\Core;
 
+use App\Core\Middleware\MethodGuard;
+
 /**
- * Enrutador de acciones con restricción de verbos HTTP.
+ * Enrutador de acciones con restricción de verbos HTTP y ejecución de middlewares.
  */
 final class Router
 {
-    /** @var array<string, array{handler: callable, methods: string[]}> */
+    /** @var array<string, array{handler: callable, methods: string[], middlewares: array<int, callable|object>}> */
     private array $routes = [];
 
     /**
      * @param string[] $methods Verbos HTTP permitidos (por defecto ['POST']).
+     * @param array<int, callable|object> $middlewares Middlewares ejecutados antes del handler.
      */
-    public function register(string $action, callable $handler, array $methods = ['POST']): self
+    public function register(string $action, callable $handler, array $methods = ['POST'], array $middlewares = []): self
     {
         $normalized = array_values(array_unique(array_map(
             static fn(string $m): string => strtoupper(trim($m)),
             $methods
         )));
         $this->routes[$action] = [
-            'handler' => $handler,
-            'methods' => $normalized ?: ['POST'],
+            'handler'     => $handler,
+            'methods'     => $normalized ?: ['POST'],
+            'middlewares' => $middlewares,
         ];
         return $this;
     }
@@ -31,11 +35,12 @@ final class Router
     /**
      * @param array<string, callable> $routes
      * @param string[] $methods
+     * @param array<int, callable|object> $middlewares
      */
-    public function registerMany(array $routes, array $methods = ['POST']): self
+    public function registerMany(array $routes, array $methods = ['POST'], array $middlewares = []): self
     {
         foreach ($routes as $action => $handler) {
-            $this->register((string) $action, $handler, $methods);
+            $this->register((string) $action, $handler, $methods, $middlewares);
         }
         return $this;
     }
@@ -68,13 +73,17 @@ final class Router
             return null;
         }
 
-        $route = $this->routes[$action];
+        $route   = $this->routes[$action];
         $request = $requestOrParams instanceof Request ? $requestOrParams : Request::current();
-        $method = $request->method();
 
-        if (!in_array($method, $route['methods'], true)) {
-            Response::error('Método HTTP no permitido', 405);
-            return null;
+        MethodGuard::assert($request, $route['methods']);
+
+        foreach ($route['middlewares'] as $middleware) {
+            if (is_object($middleware) && method_exists($middleware, 'handle')) {
+                $middleware->handle($request);
+            } elseif (is_callable($middleware)) {
+                $middleware($request);
+            }
         }
 
         $params = $requestOrParams instanceof Request ? $requestOrParams->all() : $requestOrParams;

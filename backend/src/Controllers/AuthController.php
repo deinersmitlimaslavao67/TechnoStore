@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\Middleware\CsrfMiddleware;
 use App\Core\Response;
 use App\Services\AuthService;
 use App\Services\PasswordResetService;
@@ -15,7 +16,8 @@ class AuthController
 {
     public function __construct(
         private AuthService $auth,
-        private PasswordResetService $passwordResets
+        private PasswordResetService $passwordResets,
+        private ?CsrfMiddleware $csrf = null
     ) {
     }
 
@@ -26,7 +28,11 @@ class AuthController
 
     public function sesion(): void
     {
-        Response::json(['user' => $this->auth->currentUser()]);
+        $payload = ['user' => $this->auth->currentUser()];
+        if ($this->csrf !== null) {
+            $payload['csrf_token'] = $this->csrf->token();
+        }
+        Response::json($payload);
     }
 
     public function logout(): void

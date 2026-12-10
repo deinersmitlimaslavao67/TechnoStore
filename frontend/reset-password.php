@@ -106,12 +106,15 @@ $tokenValido = preg_match('/\A[a-f0-9]{64}\z/', $token) === 1;
                 button.disabled = true;
                 status.textContent = 'Actualizando contraseña…';
                 try {
+                    const csrfRes = await fetch('backend/endpoints/api.php?action=csrf_token', { credentials: 'same-origin' });
+                    const csrfData = await csrfRes.json();
                     const data = new FormData();
                     data.append('action', 'reset_password');
                     data.append('token', <?= json_encode($token, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>);
                     data.append('password', password);
                     data.append('password_confirmacion', confirmation);
-                    const response = await fetch('backend/endpoints/api.php', { method: 'POST', body: data });
+                    const headers = csrfData && csrfData.csrf_token ? { 'X-CSRF-Token': csrfData.csrf_token } : {};
+                    const response = await fetch('backend/endpoints/api.php', { method: 'POST', credentials: 'same-origin', headers, body: data });
                     const result = await response.json();
                     if (!response.ok || !result.success) throw new Error(result.error || 'No se pudo actualizar la contraseña.');
                     form.hidden = true;

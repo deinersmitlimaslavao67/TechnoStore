@@ -6,16 +6,36 @@ export class ApiClient {
     this.endpoint = endpoint;
     this.loader = loader;
     this.silentActions = new Set(silentActions);
+    this.csrfToken = window.__TECHNOSTORE_CSRF__ || null;
+  }
+
+  async ensureCsrfToken() {
+    if (this.csrfToken) return this.csrfToken;
+    try {
+      const res = await this.fetchResource(`${this.endpoint}?action=csrf_token`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' }
+      });
+      const data = await res.json();
+      if (data && data.csrf_token) {
+        this.csrfToken = data.csrf_token;
+        window.__TECHNOSTORE_CSRF__ = data.csrf_token;
+      }
+    } catch {
+      // Silencioso: el backend responderá 403 si falta CSRF
+    }
+    return this.csrfToken;
   }
 
   async request(action, params = {}, method = 'GET') {
     const spin = this.loader && !this.silentActions.has(action);
     if (spin) this.loader.start(null, 250);
     try {
+      const headers = { Accept: 'application/json' };
       const options = {
         method,
         credentials: 'same-origin',
-        headers: { Accept: 'application/json' }
+        headers
       };
       let url = this.endpoint;
       if (method === 'GET') {
@@ -25,6 +45,8 @@ export class ApiClient {
         });
         url += '?' + query;
       } else {
+        const token = await this.ensureCsrfToken();
+        if (token) headers['X-CSRF-Token'] = token;
         const body = new FormData();
         body.append('action', action);
         Object.entries(params || {}).forEach(([key, value]) => {
@@ -35,6 +57,10 @@ export class ApiClient {
 
       const response = await this.fetchResource(url, options);
       const result = await response.json();
+      if (result && result.csrf_token) {
+        this.csrfToken = result.csrf_token;
+        window.__TECHNOSTORE_CSRF__ = result.csrf_token;
+      }
       if (!response.ok && result.success !== false) {
         return { success: false, error: result.error || 'HTTP ' + response.status };
       }
