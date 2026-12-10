@@ -6,6 +6,8 @@ namespace App\Controllers;
 
 use App\Core\Response;
 use App\Domain\Enum\Role;
+use App\Domain\Exception\DomainException;
+use App\Domain\Exception\ForbiddenException;
 use App\Services\AuthService;
 use App\Services\ReportService;
 
@@ -24,24 +26,22 @@ class ReportController
     {
         $user = $this->auth->currentUser();
         if (!$user) {
-            Response::error('Debes iniciar sesión para descargar reportes', 401);
+            throw new DomainException('Debes iniciar sesión para descargar reportes', 401);
         }
         if (($user['rol'] ?? '') !== Role::Administrador->value) {
-            Response::error('Solo para administradores', 403);
+            throw new ForbiddenException('Solo para administradores');
         }
 
         $type = trim((string) ($params['tipo'] ?? ''));
         $report = $this->reports->buildReport($type);
         $safeName = preg_replace('/[^A-Za-z0-9_.-]/', '_', $report['filename']);
 
-        if (!headers_sent()) {
-            header('Content-Type: ' . $report['contentType']);
-            header('Content-Disposition: attachment; filename="' . $safeName . '"');
-            header('Content-Length: ' . strlen($report['binary']));
-            header('Cache-Control: no-store, no-cache, must-revalidate');
-            header('X-Content-Type-Options: nosniff');
-        }
-
-        echo $report['binary'];
+        Response::binary($report['binary'], [
+            'Content-Type'           => $report['contentType'],
+            'Content-Disposition'    => 'attachment; filename="' . $safeName . '"',
+            'Content-Length'         => (string) strlen($report['binary']),
+            'Cache-Control'          => 'no-store, no-cache, must-revalidate',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 }

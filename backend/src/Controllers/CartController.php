@@ -3,6 +3,8 @@
 namespace App\Controllers;
 
 use App\Core\Response;
+use App\Domain\Exception\NotFoundException;
+use App\Domain\Exception\ValidationException;
 use App\Repository\Contract\CartRepositoryInterface;
 use App\Services\AuthService;
 
@@ -51,20 +53,21 @@ class CartController
 
         $cartId = $this->carts->findActiveCartId((int) $user['id_usuario']);
         if (!$cartId) {
-            Response::error('Tu carrito está vacío');
+            throw new ValidationException('Tu carrito está vacío');
         }
 
         if ($quantity <= 0) {
             $this->carts->removeItem($cartId, $productId);
             Response::json();
+            return;
         }
 
         $stock = $this->carts->findActiveProductStock($productId);
         if ($stock === null) {
-            Response::error('El producto ya no está disponible');
+            throw new NotFoundException('El producto ya no está disponible');
         }
         if ($quantity > $stock) {
-            Response::error("Solo hay $stock unidades disponibles");
+            throw new ValidationException("Solo hay $stock unidades disponibles");
         }
 
         $this->carts->updateItemQuantity($cartId, $productId, $quantity);

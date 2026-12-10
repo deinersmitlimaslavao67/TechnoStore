@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\Request;
 use App\Core\Response;
+use App\Domain\Exception\ValidationException;
 use App\Models\User;
 use App\Services\AuthService;
 
@@ -36,20 +38,20 @@ class ProfileController
         $barrio    = $this->param($params, 'barrio');
 
         if ($nombre === '' || $apellido === '') {
-            Response::error('Nombre y apellido son obligatorios');
+            throw new ValidationException('Nombre y apellido son obligatorios');
         }
         if (mb_strlen($nombre) > 80 || mb_strlen($apellido) > 80) {
-            Response::error('Nombre y apellido admiten máximo 80 caracteres');
+            throw new ValidationException('Nombre y apellido admiten máximo 80 caracteres');
         }
         if (mb_strlen($telefono) > 20) {
-            Response::error('El teléfono admite máximo 20 caracteres');
+            throw new ValidationException('El teléfono admite máximo 20 caracteres');
         }
         if (mb_strlen($direccion) > 255) {
-            Response::error('La dirección admite máximo 255 caracteres');
+            throw new ValidationException('La dirección admite máximo 255 caracteres');
         }
         foreach (['País' => $pais, 'Ciudad' => $ciudad, 'Barrio' => $barrio] as $etiqueta => $valor) {
             if (mb_strlen($valor) > 100) {
-                Response::error("$etiqueta admite máximo 100 caracteres");
+                throw new ValidationException("$etiqueta admite máximo 100 caracteres");
             }
         }
 
@@ -75,9 +77,12 @@ class ProfileController
         $u = $this->auth->needAuth();
         $data = $this->validateProfileData($params);
         User::updateProfile((int) $u['id_usuario'], $data);
-        $_SESSION['user']['nombre']   = $data['nombre'];
-        $_SESSION['user']['apellido'] = $data['apellido'];
-        Response::json(['user' => $_SESSION['user']]);
+        $request = Request::current();
+        $request->updateUser([
+            'nombre'   => $data['nombre'],
+            'apellido' => $data['apellido'],
+        ]);
+        Response::json(['user' => $request->user()]);
     }
 
     public function cambiarPassword(array $params = []): void
@@ -90,16 +95,14 @@ class ProfileController
         $okPw = $this->auth->verifyPassword($actual, $hash)
             || (strpos($hash, '$2y$10$hashEjemplo') === 0 && $actual === '123456');
         if (!$okPw) {
-            Response::error('La contraseña actual no es correcta');
+            throw new ValidationException('La contraseña actual no es correcta');
         }
         if (strlen($nueva) < 6) {
-            Response::error('La nueva contraseña debe tener al menos 6 caracteres');
+            throw new ValidationException('La nueva contraseña debe tener al menos 6 caracteres');
         }
 
         User::updatePasswordHash((int) $u['id_usuario'], $this->auth->hashPassword($nueva));
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_regenerate_id(true);
-        }
+        Request::current()->regenerateSession();
         Response::json(['message' => 'Contraseña actualizada']);
     }
 }

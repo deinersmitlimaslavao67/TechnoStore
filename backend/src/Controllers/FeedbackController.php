@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Response;
+use App\Domain\Exception\DomainException;
 use App\Services\AuthService;
 use App\Services\FeedbackService;
 
@@ -43,7 +44,7 @@ class FeedbackController
     {
         $user = $this->auth->currentUser();
         if (!is_array($user) || empty($user['id_usuario'])) {
-            Response::error('Debes iniciar sesión para usar los reportes.', 401);
+            throw new DomainException('Debes iniciar sesión para usar los reportes.', 401);
         }
 
         return $user;

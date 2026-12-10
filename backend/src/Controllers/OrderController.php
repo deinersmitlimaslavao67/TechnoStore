@@ -32,12 +32,7 @@ class OrderController
         $orderId = (int) ($input['id_pedido'] ?? 0);
         $isAdmin = ($user['rol'] ?? '') === Role::Administrador->value;
 
-        try {
-            $items = $this->orderService->getOrderDetail($orderId, (int) $user['id_usuario'], $isAdmin);
-        } catch (RuntimeException $e) {
-            Response::error($e->getMessage(), (int) $e->getCode() ?: 403);
-        }
-
+        $items = $this->orderService->getOrderDetail($orderId, (int) $user['id_usuario'], $isAdmin);
         Response::json(['data' => $items]);
     }
 
@@ -45,12 +40,7 @@ class OrderController
     {
         $user = $this->auth->needAuth();
 
-        try {
-            $result = $this->orderService->confirmOrder((int) $user['id_usuario'], $input);
-        } catch (InvalidArgumentException | RuntimeException $e) {
-            Response::error($e->getMessage(), (int) $e->getCode() ?: 400);
-        }
-
+        $result = $this->orderService->confirmOrder((int) $user['id_usuario'], $input);
         Response::json($result);
     }
 
@@ -59,12 +49,7 @@ class OrderController
         $user = $this->auth->needAuth();
         $orderId = (int) ($input['id_pedido'] ?? 0);
 
-        try {
-            $correoEnviado = $this->orderService->cancelByUser($orderId, (int) $user['id_usuario']);
-        } catch (RuntimeException $e) {
-            Response::error($e->getMessage(), (int) $e->getCode() ?: 400);
-        }
-
+        $correoEnviado = $this->orderService->cancelByUser($orderId, (int) $user['id_usuario']);
         Response::json(['correo_enviado' => $correoEnviado]);
     }
 
@@ -80,12 +65,7 @@ class OrderController
         $orderId   = (int) ($input['id_pedido'] ?? 0);
         $newStatus = trim((string) ($input['estado'] ?? ''));
 
-        try {
-            $correoEnviado = $this->orderService->changeStatusByAdmin($orderId, $newStatus);
-        } catch (RuntimeException $e) {
-            Response::error($e->getMessage(), (int) $e->getCode() ?: 400);
-        }
-
+        $correoEnviado = $this->orderService->changeStatusByAdmin($orderId, $newStatus);
         Response::json(['correo_enviado' => $correoEnviado]);
     }
 }

@@ -6,6 +6,7 @@ use App\Domain\Entity\Order as OrderEntity;
 use App\Domain\Enum\OrderStatus;
 use App\Domain\Enum\PaymentMethod;
 use App\Domain\Enum\TransactionType;
+use App\Domain\Exception\ForbiddenException;
 use App\Domain\ValueObject\Address;
 use App\Domain\ValueObject\Money;
 use App\Repository\Contract\CartRepositoryInterface;
@@ -42,7 +43,7 @@ class OrderService
     public function getOrderDetail(int $orderId, int $requestUserId, bool $isAdmin): array
     {
         if (!$isAdmin && !$this->orders->belongsToUser($orderId, $requestUserId)) {
-            throw new RuntimeException('Ese pedido no es tuyo', 403);
+            throw new ForbiddenException('Ese pedido no es tuyo');
         }
 
         return $this->orders->getDetailItems($orderId);

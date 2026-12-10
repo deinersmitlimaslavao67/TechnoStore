@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Domain\Enum\Role;
+use App\Domain\Exception\DomainException;
+use App\Domain\Exception\ForbiddenException;
+use App\Domain\Exception\NotFoundException;
+use App\Domain\Exception\ValidationException;
 use App\Repository\Pdo\FeedbackRepository;
-use InvalidArgumentException;
-use RuntimeException;
 
 /**
  * Servicio de lógica de negocio para reportes de errores y sugerencias (feedback).
@@ -29,7 +31,7 @@ class FeedbackService
     public function listAll(array $user): array
     {
         if (($user['rol'] ?? '') !== Role::Administrador->value) {
-            throw new RuntimeException('Solo para administradores.', 403);
+            throw new ForbiddenException('Solo para administradores.');
         }
 
         return $this->repository->listLatest();
@@ -44,18 +46,18 @@ class FeedbackService
         $page   = trim((string) ($input['pagina'] ?? ''));
 
         if (!in_array($type, self::ALLOWED_TYPES, true)) {
-            throw new InvalidArgumentException('Selecciona un tipo de reporte válido.', 422);
+            throw new ValidationException('Selecciona un tipo de reporte válido.', 422);
         }
         if (!in_array($origin, self::ALLOWED_ORIGINS, true)) {
             $origin = 'USUARIO';
         }
         if ($detail === '' || mb_strlen($detail, 'UTF-8') > 2000) {
-            throw new InvalidArgumentException('El reporte debe tener entre 1 y 2000 caracteres.', 422);
+            throw new ValidationException('El reporte debe tener entre 1 y 2000 caracteres.', 422);
         }
 
         $userId = (int) ($user['id_usuario'] ?? 0);
         if ($this->repository->countRecentByUser($userId) >= self::RATE_LIMIT_MAX) {
-            throw new RuntimeException('Alcanzaste el límite temporal de reportes. Inténtalo más tarde.', 429);
+            throw new DomainException('Alcanzaste el límite temporal de reportes. Inténtalo más tarde.', 429);
         }
 
         $safeStack = ($origin === 'JAVASCRIPT' && $stack !== '')
@@ -75,17 +77,17 @@ class FeedbackService
     public function updateStatus(array $user, array $input): void
     {
         if (($user['rol'] ?? '') !== Role::Administrador->value) {
-            throw new RuntimeException('Solo para administradores.', 403);
+            throw new ForbiddenException('Solo para administradores.');
         }
 
         $id     = filter_var($input['id_reporte'] ?? null, FILTER_VALIDATE_INT);
         $status = (string) ($input['estado'] ?? '');
         if (!$id || !in_array($status, self::ALLOWED_STATUSES, true)) {
-            throw new InvalidArgumentException('Identificador o estado no válido.', 422);
+            throw new ValidationException('Identificador o estado no válido.', 422);
         }
 
         if (!$this->repository->existsById((int) $id)) {
-            throw new RuntimeException('Reporte no encontrado.', 404);
+            throw new NotFoundException('Reporte no encontrado.');
         }
 
         $this->repository->updateStatus((int) $id, $status);

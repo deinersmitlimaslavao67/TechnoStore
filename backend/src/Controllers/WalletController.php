@@ -8,8 +8,6 @@ use App\Core\Response;
 use App\Domain\Enum\Role;
 use App\Services\AuthService;
 use App\Services\WalletService;
-use InvalidArgumentException;
-use RuntimeException;
 
 /**
  * Controlador de la billetera digital (saldo, recargas, movimientos y comprobantes).
@@ -42,11 +40,7 @@ class WalletController
             ? (int) $targetParam
             : (int) $u['id_usuario'];
 
-        try {
-            $mov = $this->walletService->recargar($dest, $this->param($params, 'monto'));
-        } catch (InvalidArgumentException | RuntimeException $e) {
-            Response::error($e->getMessage(), (int) $e->getCode() ?: 400);
-        }
+        $mov = $this->walletService->recargar($dest, $this->param($params, 'monto'));
 
         Response::json(['saldo' => $mov['saldo'], 'message' => 'Recarga realizada']);
     }
@@ -63,11 +57,7 @@ class WalletController
         $idPedido = (int) $this->param($params, 'id_pedido', '0');
         $isAdmin  = ($u['rol'] ?? '') === Role::Administrador->value;
 
-        try {
-            $data = $this->walletService->getComprobante($idPedido, (int) $u['id_usuario'], $isAdmin);
-        } catch (RuntimeException $e) {
-            Response::error($e->getMessage(), (int) $e->getCode() ?: 404);
-        }
+        $data = $this->walletService->getComprobante($idPedido, (int) $u['id_usuario'], $isAdmin);
 
         Response::json(['data' => $data]);
     }
