@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Entity;
 
-use InvalidArgumentException;
-
 /**
  * Entidad de dominio para una categoría de productos.
  */
@@ -22,15 +20,10 @@ class Category
         ?int $id = null,
         bool $active = true
     ) {
-        $cleanName = trim($name);
-        if ($cleanName === '') {
-            throw new InvalidArgumentException('El nombre es obligatorio', 400);
-        }
-
         $cleanDesc = $description !== null ? trim($description) : null;
         $this->id = $id;
-        $this->name = $cleanName;
-        $this->description = $cleanDesc !== '' ? $cleanDesc : null;
+        $this->name = trim($name);
+        $this->description = ($cleanDesc !== null && $cleanDesc !== '') ? $cleanDesc : null;
         $this->active = $active;
     }
 
@@ -46,13 +39,8 @@ class Category
 
     public function rename(string $name, ?string $description = null): void
     {
-        $cleanName = trim($name);
-        if ($cleanName === '') {
-            throw new InvalidArgumentException('El nombre es obligatorio', 400);
-        }
         $cleanDesc = $description !== null ? trim($description) : null;
-
-        $this->name = $cleanName;
-        $this->description = $cleanDesc !== '' ? $cleanDesc : null;
+        $this->name = trim($name);
+        $this->description = ($cleanDesc !== null && $cleanDesc !== '') ? $cleanDesc : null;
     }
 }

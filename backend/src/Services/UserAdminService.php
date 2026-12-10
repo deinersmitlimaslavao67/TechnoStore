@@ -14,7 +14,7 @@ use App\Repository\Contract\UserRepositoryInterface;
 /**
  * Servicio de administración de usuarios por parte del administrador.
  */
-class UserAdminService
+class UserAdminService implements Restorable
 {
     public function __construct(
         private UserRepositoryInterface $users,
@@ -80,6 +80,11 @@ class UserAdminService
         }
     }
 
+    public function trashType(): string
+    {
+        return 'usuario';
+    }
+
     /**
      * @return array<int, array<string, mixed>>
      */
@@ -89,6 +94,11 @@ class UserAdminService
             static fn(User $user): array => $user->toDeletedArray(),
             $this->users->listDeleted()
         );
+    }
+
+    public function restore(int $id): void
+    {
+        $this->restoreUser($id);
     }
 
     public function restoreUser(int $userId): void

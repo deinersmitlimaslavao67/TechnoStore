@@ -58,6 +58,7 @@ use App\Repository\Pdo\ReportRepository;
 use App\Repository\Pdo\TransactionManager;
 use App\Services\AuthService;
 use App\Services\CartService;
+use App\Services\CategoryService;
 use App\Services\ExporterInterface;
 use App\Services\FeedbackService;
 use App\Services\GeoProviderInterface;
@@ -72,10 +73,13 @@ use App\Services\OrderStatusNotificationListener;
 use App\Services\PasswordHasherInterface;
 use App\Services\PasswordResetService;
 use App\Services\PhpPasswordHasher;
+use App\Services\ProductService;
 use App\Services\ProfileService;
 use App\Services\ReceiptNumberGenerator;
 use App\Services\ReportService;
 use App\Services\ResourcesService;
+use App\Services\StoreSettingsService;
+use App\Services\TrashService;
 use App\Services\UserAdminService;
 use App\Services\WalletService;
 use App\Services\WalletServiceInterface;
@@ -216,6 +220,20 @@ final class Container
             $c->get(UserRepositoryInterface::class),
             $c->get(SessionInterface::class)
         ));
+        $container->set(ProductService::class, static fn(self $c): ProductService => new ProductService(
+            $c->get(ProductRepositoryInterface::class)
+        ));
+        $container->set(CategoryService::class, static fn(self $c): CategoryService => new CategoryService(
+            $c->get(CategoryRepositoryInterface::class)
+        ));
+        $container->set(StoreSettingsService::class, static fn(self $c): StoreSettingsService => new StoreSettingsService(
+            $c->get(StoreSettingsRepositoryInterface::class)
+        ));
+        $container->set(TrashService::class, static fn(self $c): TrashService => new TrashService([
+            $c->get(ProductService::class),
+            $c->get(CategoryService::class),
+            $c->get(UserAdminService::class),
+        ]));
         $container->set(WalletService::class, static fn(self $c): WalletService => new WalletService(
             $c->get(WalletRepositoryInterface::class),
             $c->get(TransactionManagerInterface::class),
@@ -259,10 +277,10 @@ final class Container
         $container->set(AuthController::class, static fn(self $c): AuthController => new AuthController($c->get(AuthService::class), $c->get(PasswordResetService::class), $c->get(CsrfMiddleware::class)));
         $container->set(ProfileController::class, static fn(self $c): ProfileController => new ProfileController($c->get(AuthService::class), $c->get(ProfileService::class)));
         $container->set(UserAdminController::class, static fn(self $c): UserAdminController => new UserAdminController($c->get(AuthService::class), $c->get(UserAdminService::class)));
-        $container->set(CatalogController::class, static fn(self $c): CatalogController => new CatalogController($c->get(ProductRepositoryInterface::class), $c->get(CategoryRepositoryInterface::class)));
-        $container->set(ProductAdminController::class, static fn(self $c): ProductAdminController => new ProductAdminController($c->get(ProductRepositoryInterface::class), $c->get(AuthService::class)));
-        $container->set(CategoryAdminController::class, static fn(self $c): CategoryAdminController => new CategoryAdminController($c->get(CategoryRepositoryInterface::class), $c->get(AuthService::class)));
-        $container->set(StoreController::class, static fn(self $c): StoreController => new StoreController($c->get(StoreSettingsRepositoryInterface::class), $c->get(AuthService::class)));
+        $container->set(CatalogController::class, static fn(self $c): CatalogController => new CatalogController($c->get(ProductService::class), $c->get(CategoryService::class)));
+        $container->set(ProductAdminController::class, static fn(self $c): ProductAdminController => new ProductAdminController($c->get(ProductService::class), $c->get(AuthService::class)));
+        $container->set(CategoryAdminController::class, static fn(self $c): CategoryAdminController => new CategoryAdminController($c->get(CategoryService::class), $c->get(AuthService::class)));
+        $container->set(StoreController::class, static fn(self $c): StoreController => new StoreController($c->get(StoreSettingsService::class), $c->get(AuthService::class)));
         $container->set(CartController::class, static fn(self $c): CartController => new CartController($c->get(CartService::class), $c->get(AuthService::class)));
         $container->set(OrderController::class, static fn(self $c): OrderController => new OrderController($c->get(OrderService::class), $c->get(AuthService::class)));
         $container->set(WalletController::class, static fn(self $c): WalletController => new WalletController($c->get(WalletService::class), $c->get(AuthService::class)));

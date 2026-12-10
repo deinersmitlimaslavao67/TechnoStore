@@ -14,6 +14,6 @@ $request            = Request::fromGlobals();
 $resourceController = new ResourceController(new ResourcesService());
 
 $router = new Router();
-$router->register('list', static fn() => $resourceController->listResources(), ['GET']);
+$router->register('list', static fn() => $resourceController->listResources($request), ['GET']);
 
 (new ExceptionHandler())->run(static fn() => $router->dispatch('list', $request));

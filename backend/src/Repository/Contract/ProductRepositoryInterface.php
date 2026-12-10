@@ -31,7 +31,7 @@ interface ProductRepositoryInterface
 
     public function softDelete(int $id): void;
 
-    public function updateStock(string $productName, int $newStock): void;
+    public function updateStock(int $productId, int $newStock): void;
 
     public function listDeleted(): array;
 
