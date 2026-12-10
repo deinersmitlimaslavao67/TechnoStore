@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\Request;
 use App\Core\Response;
 use App\Domain\Enum\Role;
 use App\Domain\Exception\DomainException;
@@ -22,7 +23,7 @@ class ReportController
     ) {
     }
 
-    public function download(array $params = []): void
+    public function download(Request $request): void
     {
         $user = $this->auth->currentUser();
         if (!$user) {
@@ -32,7 +33,7 @@ class ReportController
             throw new ForbiddenException('Solo para administradores');
         }
 
-        $type = trim((string) ($params['tipo'] ?? ''));
+        $type = $request->input('tipo');
         $report = $this->reports->buildReport($type);
         $safeName = preg_replace('/[^A-Za-z0-9_.-]/', '_', $report['filename']);
 

@@ -7,7 +7,7 @@ namespace App\Controllers;
 use App\Core\Request;
 use App\Core\Response;
 use App\Services\AuthService;
-use App\Services\ProductRequest;
+use App\Http\Request\ProductRequest;
 use App\Services\ProductService;
 
 class ProductAdminController

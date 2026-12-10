@@ -5,20 +5,32 @@ declare(strict_types=1);
 namespace App\Core;
 
 use App\Core\Middleware\MethodGuard;
+use RuntimeException;
 
 /**
- * Enrutador de acciones con restricción de verbos HTTP y ejecución de middlewares.
+ * Enrutador de acciones con restricción de verbos HTTP, middlewares y resolución vía Container.
  */
 final class Router
 {
-    /** @var array<string, array{handler: callable, methods: string[], middlewares: array<int, callable|object>}> */
+    /**
+     * @var array<string, array{
+     *     handler: callable|array{0: class-string, 1: string},
+     *     methods: string[],
+     *     middlewares: array<int, callable|object|class-string>
+     * }>
+     */
     private array $routes = [];
 
+    public function __construct(private ?Container $container = null)
+    {
+    }
+
     /**
+     * @param callable|array{0: class-string, 1: string} $handler
      * @param string[] $methods Verbos HTTP permitidos (por defecto ['POST']).
-     * @param array<int, callable|object> $middlewares Middlewares ejecutados antes del handler.
+     * @param array<int, callable|object|class-string> $middlewares Middlewares ejecutados antes del handler.
      */
-    public function register(string $action, callable $handler, array $methods = ['POST'], array $middlewares = []): self
+    public function register(string $action, callable|array $handler, array $methods = ['POST'], array $middlewares = []): self
     {
         $normalized = array_values(array_unique(array_map(
             static fn(string $m): string => strtoupper(trim($m)),
@@ -33,9 +45,9 @@ final class Router
     }
 
     /**
-     * @param array<string, callable> $routes
+     * @param array<string, callable|array{0: class-string, 1: string}> $routes
      * @param string[] $methods
-     * @param array<int, callable|object> $middlewares
+     * @param array<int, callable|object|class-string> $middlewares
      */
     public function registerMany(array $routes, array $methods = ['POST'], array $middlewares = []): self
     {
@@ -79,6 +91,13 @@ final class Router
         MethodGuard::assert($request, $route['methods']);
 
         foreach ($route['middlewares'] as $middleware) {
+            if (is_string($middleware)) {
+                if ($this->container === null) {
+                    throw new RuntimeException("Container requerido para resolver middleware: {$middleware}");
+                }
+                $middleware = $this->container->get($middleware);
+            }
+
             if (is_object($middleware) && method_exists($middleware, 'handle')) {
                 $middleware->handle($request);
             } elseif (is_callable($middleware)) {
@@ -86,7 +105,21 @@ final class Router
             }
         }
 
+        $handler = $route['handler'];
+        if (is_array($handler) && count($handler) === 2 && is_string($handler[0]) && is_string($handler[1])) {
+            if ($this->container === null) {
+                throw new RuntimeException("Container requerido para resolver controlador: {$handler[0]}");
+            }
+            $controller = $this->container->get($handler[0]);
+            $method     = $handler[1];
+            return $controller->{$method}($request);
+        }
+
+        if (!is_callable($handler)) {
+            throw new RuntimeException("Handler no invocable para la acción: {$action}");
+        }
+
         $params = $requestOrParams instanceof Request ? $requestOrParams->all() : $requestOrParams;
-        return ($route['handler'])($params, $request);
+        return $handler($params, $request);
     }
 }

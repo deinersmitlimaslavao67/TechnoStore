@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Services\Contract\WalletServiceInterface;
+
 use App\Domain\Entity\Wallet;
 use App\Domain\Enum\TransactionType;
 use App\Domain\Exception\NotFoundException;

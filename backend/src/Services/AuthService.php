@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Services\Contract\PasswordHasherInterface;
+
+use App\Core\ClientContext;
 use App\Core\Middleware\SessionGuard;
-use App\Core\RateLimiter;
-use App\Core\Request;
+use App\Core\RateLimiterInterface;
 use App\Core\SessionInterface;
 use App\Domain\Entity\User;
 use App\Domain\Enum\Role;
@@ -24,9 +26,9 @@ class AuthService
         private UserRepositoryInterface $users,
         private PasswordHasherInterface $hasher,
         private SessionInterface $session,
-        private MailerInterface $mailer,
-        private ?SessionGuard $sessionGuard = null,
-        private ?RateLimiter $rateLimiter = null
+        private RateLimiterInterface $rateLimiter,
+        private ClientContext $clientContext,
+        private ?SessionGuard $sessionGuard = null
     ) {
     }
 
@@ -76,15 +78,15 @@ class AuthService
 
     public function login(string $correo, string $password): array
     {
-        $ip = Request::current()->ip();
-        $this->rateLimiter?->hit('login', $ip, $correo);
+        $ip = $this->clientContext->ip();
+        $this->rateLimiter->hit('login', $ip, $correo);
 
         $user = $this->users->findForLogin($correo);
         if (!$user || $user->contrasenaHash === null || !$this->hasher->verify($password, $user->contrasenaHash)) {
             throw new DomainException('Correo o contraseña incorrectos', 401);
         }
 
-        $this->rateLimiter?->clear('login', $ip, $correo);
+        $this->rateLimiter->clear('login', $ip, $correo);
         return $this->setSessionUser($user->toSessionArray());
     }
 

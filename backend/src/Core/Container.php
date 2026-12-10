@@ -8,13 +8,18 @@ use App\Controllers\AuthController;
 use App\Controllers\CartController;
 use App\Controllers\CatalogController;
 use App\Controllers\CategoryAdminController;
+use App\Controllers\CsrfController;
 use App\Controllers\FeedbackController;
+use App\Controllers\GeoController;
+use App\Controllers\HealthController;
 use App\Controllers\OrderController;
 use App\Controllers\ProductAdminController;
 use App\Controllers\ProfileController;
 use App\Controllers\ReportController;
 use App\Controllers\ResourceController;
 use App\Controllers\StoreController;
+use App\Controllers\TrashController;
+use App\Controllers\UploadController;
 use App\Controllers\UserAdminController;
 use App\Controllers\WalletController;
 use App\Core\Middleware\AdminMiddleware;
@@ -25,7 +30,7 @@ use App\Domain\Event\EventDispatcher;
 use App\Domain\Event\EventDispatcherInterface;
 use App\Domain\Event\OrderStatusChanged;
 use App\Infrastructure\Mail\MailConfig;
-use App\Infrastructure\Mail\MailerInterface as TransportMailerInterface;
+use App\Infrastructure\Mail\MailerInterface;
 use App\Infrastructure\Mail\NullMailer;
 use App\Infrastructure\Mail\SmtpMailer;
 use App\Infrastructure\Mail\Template\OrderMailTemplate;
@@ -39,6 +44,7 @@ use App\Report\UsersWithOrdersReport;
 use App\Report\UsersWithoutOrdersReport;
 use App\Repository\Contract\CartRepositoryInterface;
 use App\Repository\Contract\CategoryRepositoryInterface;
+use App\Repository\Contract\OrderNotificationRepositoryInterface;
 use App\Repository\Contract\OrderRepositoryInterface;
 use App\Repository\Contract\ProductRepositoryInterface;
 use App\Repository\Contract\StoreSettingsRepositoryInterface;
@@ -49,6 +55,7 @@ use App\Repository\Pdo\FeedbackRepository;
 use App\Repository\Pdo\PasswordResetTokenRepository;
 use App\Repository\Pdo\PdoCartRepository;
 use App\Repository\Pdo\PdoCategoryRepository;
+use App\Repository\Pdo\PdoOrderNotificationRepository;
 use App\Repository\Pdo\PdoOrderRepository;
 use App\Repository\Pdo\PdoProductRepository;
 use App\Repository\Pdo\PdoStoreSettingsRepository;
@@ -59,20 +66,20 @@ use App\Repository\Pdo\TransactionManager;
 use App\Services\AuthService;
 use App\Services\CartService;
 use App\Services\CategoryService;
-use App\Services\ExporterInterface;
+use App\Services\Contract\ExporterInterface;
 use App\Services\FeedbackService;
-use App\Services\GeoProviderInterface;
-use App\Services\ImageStorageInterface;
-use App\Services\LocalImageStorage;
-use App\Services\MailerInterface;
+use App\Services\Contract\GeoProviderInterface;
+use App\Services\Contract\ImageStorageInterface;
+use App\Infrastructure\Storage\LocalImageStorage;
 use App\Services\MailerService;
-use App\Services\NominatimGeoProvider;
-use App\Services\OrderNotifierInterface;
+use App\Services\Contract\NotificationServiceInterface;
+use App\Infrastructure\Geo\NominatimGeoProvider;
+use App\Services\Contract\OrderNotifierInterface;
 use App\Services\OrderService;
 use App\Services\OrderStatusNotificationListener;
-use App\Services\PasswordHasherInterface;
+use App\Services\Contract\PasswordHasherInterface;
 use App\Services\PasswordResetService;
-use App\Services\PhpPasswordHasher;
+use App\Infrastructure\Security\PhpPasswordHasher;
 use App\Services\ProductService;
 use App\Services\ProfileService;
 use App\Services\ReceiptNumberGenerator;
@@ -82,8 +89,8 @@ use App\Services\StoreSettingsService;
 use App\Services\TrashService;
 use App\Services\UserAdminService;
 use App\Services\WalletService;
-use App\Services\WalletServiceInterface;
-use App\Services\XlsxExporter;
+use App\Services\Contract\WalletServiceInterface;
+use App\Infrastructure\Export\XlsxExporter;
 use PDO;
 use RuntimeException;
 
@@ -141,8 +148,10 @@ final class Container
         $container->set(SessionInterface::class, static fn(): SessionInterface => new NativeSession());
         $container->set(PasswordHasherInterface::class, static fn(): PasswordHasherInterface => new PhpPasswordHasher());
         $container->set(RateLimiter::class, static fn(): RateLimiter => new RateLimiter());
+        $container->set(RateLimiterInterface::class, static fn(self $c): RateLimiterInterface => $c->get(RateLimiter::class));
+        $container->set(ClientContext::class, static fn(): ClientContext => ClientContext::fromRequest(Request::current()));
         $container->set(ExceptionHandler::class, static fn(): ExceptionHandler => new ExceptionHandler());
-        $container->set(Router::class, static fn(): Router => new Router(), false);
+        $container->set(Router::class, static fn(self $c): Router => new Router($c), false);
         $container->set(Database::class, static fn(self $c): Database => new Database($c->get(Config::class)));
         $container->set(PDO::class, static fn(self $c): PDO => $c->get(Database::class)->pdo());
 
@@ -167,24 +176,26 @@ final class Container
         $container->set(FeedbackRepository::class, static fn(self $c): FeedbackRepository => new FeedbackRepository($c->get(PDO::class)));
         $container->set(ReportRepository::class, static fn(self $c): ReportRepository => new ReportRepository($c->get(PDO::class)));
 
+        $container->set(OrderNotificationRepositoryInterface::class, static fn(self $c): OrderNotificationRepositoryInterface => new PdoOrderNotificationRepository($c->get(PDO::class)));
+
         // Correo (infraestructura + plantillas)
         $container->set(MailConfig::class, static fn(self $c): MailConfig => MailConfig::fromConfig($c->get(Config::class)));
         $container->set(OrderMailTemplate::class, static fn(): OrderMailTemplate => new OrderMailTemplate());
         $container->set(PasswordResetMailTemplate::class, static fn(): PasswordResetMailTemplate => new PasswordResetMailTemplate());
-        $container->set(TransportMailerInterface::class, static function (self $c): TransportMailerInterface {
+        $container->set(MailerInterface::class, static function (self $c): MailerInterface {
             $mailConfig = $c->get(MailConfig::class);
             return $mailConfig->enabled ? new SmtpMailer($mailConfig) : new NullMailer(false);
         });
 
         // Servicios
         $container->set(MailerService::class, static fn(self $c): MailerService => new MailerService(
-            $c->get(PDO::class),
-            $c->get(TransportMailerInterface::class),
+            $c->get(OrderNotificationRepositoryInterface::class),
+            $c->get(MailerInterface::class),
             $c->get(Config::class),
             $c->get(OrderMailTemplate::class),
             $c->get(PasswordResetMailTemplate::class)
         ));
-        $container->set(MailerInterface::class, static fn(self $c): MailerInterface => $c->get(MailerService::class));
+        $container->set(NotificationServiceInterface::class, static fn(self $c): NotificationServiceInterface => $c->get(MailerService::class));
         $container->set(OrderNotifierInterface::class, static fn(self $c): OrderNotifierInterface => $c->get(MailerService::class));
         $container->set(OrderStatusNotificationListener::class, static fn(self $c): OrderStatusNotificationListener => new OrderStatusNotificationListener($c->get(OrderNotifierInterface::class)));
         $container->set(EventDispatcherInterface::class, static function (self $c): EventDispatcherInterface {
@@ -198,18 +209,19 @@ final class Container
             $c->get(UserRepositoryInterface::class),
             $c->get(PasswordHasherInterface::class),
             $c->get(SessionInterface::class),
-            $c->get(MailerInterface::class),
-            $c->get(SessionGuard::class),
-            $c->get(RateLimiter::class)
+            $c->get(RateLimiterInterface::class),
+            $c->get(ClientContext::class),
+            $c->get(SessionGuard::class)
         ));
         $container->set(PasswordResetService::class, static fn(self $c): PasswordResetService => new PasswordResetService(
             $c->get(UserRepositoryInterface::class),
             $c->get(PasswordResetTokenRepository::class),
             $c->get(PasswordHasherInterface::class),
-            $c->get(MailerInterface::class),
+            $c->get(NotificationServiceInterface::class),
             $c->get(TransactionManager::class),
             $c->get(Config::class),
-            $c->get(RateLimiter::class)
+            $c->get(RateLimiterInterface::class),
+            $c->get(ClientContext::class)
         ));
         $container->set(ProfileService::class, static fn(self $c): ProfileService => new ProfileService(
             $c->get(UserRepositoryInterface::class),
@@ -248,7 +260,6 @@ final class Container
             $c->get(CartRepositoryInterface::class),
             $c->get(TransactionManagerInterface::class),
             $c->get(WalletServiceInterface::class),
-            $c->get(OrderNotifierInterface::class),
             $c->get(EventDispatcherInterface::class)
         ));
         $container->set(GeoProviderInterface::class, static fn(): GeoProviderInterface => new NominatimGeoProvider());
@@ -287,6 +298,11 @@ final class Container
         $container->set(ReportController::class, static fn(self $c): ReportController => new ReportController($c->get(ReportService::class), $c->get(AuthService::class)));
         $container->set(FeedbackController::class, static fn(self $c): FeedbackController => new FeedbackController($c->get(FeedbackService::class), $c->get(AuthService::class)));
         $container->set(ResourceController::class, static fn(self $c): ResourceController => new ResourceController($c->get(ResourcesService::class)));
+        $container->set(CsrfController::class, static fn(self $c): CsrfController => new CsrfController($c->get(CsrfMiddleware::class)));
+        $container->set(GeoController::class, static fn(self $c): GeoController => new GeoController($c->get(GeoProviderInterface::class)));
+        $container->set(TrashController::class, static fn(self $c): TrashController => new TrashController($c->get(TrashService::class)));
+        $container->set(UploadController::class, static fn(self $c): UploadController => new UploadController($c->get(ImageStorageInterface::class)));
+        $container->set(HealthController::class, static fn(): HealthController => new HealthController());
 
         return $container;
     }

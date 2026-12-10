@@ -8,12 +8,12 @@
 
 | # | Procedimiento (`bdcatalogo.sql`) | Línea | Decisión | Destino / Ubicación actual |
 |---|---|---|---|---|
-| 1 | `sp_registrar_usuario` | 378 | Encapsulado (legacy `User`) | `App\Models\User::register()` |
+| 1 | `sp_registrar_usuario` | 378 | Encapsulado en repositorio | `PdoUserRepository::register()` |
 | 2 | `sp_crear_categoria` | 398 | Encapsulado en repositorio | `PdoCategoryRepository::create()` |
 | 3 | `sp_crear_producto` | 414 | Encapsulado en repositorio | `PdoProductRepository::create()` |
 | 4 | `sp_agregar_al_carrito` | 439 | Encapsulado en repositorio | `PdoCartRepository::addItem()` |
 | 5 | `sp_actualizar_stock` | 496 | Encapsulado en repositorio | `PdoProductRepository::updateStock()` |
-| 6 | `sp_login_usuario` | 530 | Encapsulado (legacy `User`) | `App\Models\User::findForLogin()` |
+| 6 | `sp_login_usuario` | 530 | Encapsulado en repositorio | `PdoUserRepository::findForLogin()` |
 | 7 | `sp_listar_catalogo` | 543 | Migrado a PHP | `PdoProductRepository::getCatalog()` |
 | 8 | `sp_buscar_productos` (v1, sin imagen/destacado) | 557 | Migrado a PHP (sobrescrita en BD) | `PdoProductRepository::search()` |
 | 9 | `sp_productos_por_categoria` | 576 | Migrado a PHP | Filtrado en `PdoProductRepository::getCatalog()` |
@@ -27,11 +27,11 @@
 | 17 | `sp_obtener_producto` | 675 | Encapsulado en repositorio | `PdoProductRepository::findAdminById()` |
 | 18 | `sp_actualizar_producto` | 683 | Encapsulado en repositorio | `PdoProductRepository::update()` |
 | 19 | `sp_eliminar_producto` | 703 | Encapsulado en repositorio | `PdoProductRepository::softDelete()` |
-| 20 | `sp_listar_usuarios` | 711 | Migrado a PHP (faltaban `telefono`, `pais`, `ciudad`, `barrio`, `direccion`) | `App\Models\User::listActive()` |
-| 21 | `sp_cambiar_rol` | 717 | Encapsulado (legacy `User`) | `App\Models\User::changeRole()` |
-| 22 | `sp_eliminar_usuario` | 727 | Encapsulado (legacy `User`) | `App\Models\User::softDelete()` |
+| 20 | `sp_listar_usuarios` | 711 | Migrado a PHP (faltaban `telefono`, `pais`, `ciudad`, `barrio`, `direccion`) | `PdoUserRepository::listActive()` |
+| 21 | `sp_cambiar_rol` | 717 | Encapsulado en repositorio | `PdoUserRepository::changeRole()` |
+| 22 | `sp_eliminar_usuario` | 727 | Encapsulado en repositorio | `PdoUserRepository::softDelete()` |
 
 ## Decisión
 
-1. **Encapsular en repositorios PDO (11 procedimientos de catálogo/categorías/carrito + 4 heredados en `User`):** Se mantienen los `CALL sp_*` ya activos en BD dentro de `PdoCartRepository`, `PdoProductRepository` y `PdoCategoryRepository` para conservar sin cambios la compatibilidad con el esquema actual, las restricciones `SIGNAL 45000` (como `sp_eliminar_categoria` y `sp_agregar_al_carrito`) y la atomicidad de carrito sin alterar `bdcatalogo.sql`.
+1. **Encapsular en repositorios PDO (15 procedimientos detrás de `PdoCartRepository`, `PdoProductRepository`, `PdoCategoryRepository` y `PdoUserRepository`):** Se mantienen los `CALL sp_*` ya activos en BD exclusivamente dentro de la capa de repositorios PDO para conservar la compatibilidad con el esquema actual, las restricciones `SIGNAL 45000` (como `sp_eliminar_categoria` y `sp_agregar_al_carrito`) y la atomicidad sin exponer llamadas SQL fuera de `Repository/Pdo/`.
 2. **Mantener migrados a consultas SQL parametrizadas en PHP (7 definiciones):** Las consultas de catálogo público, búsqueda, historial de pedidos, tienda vigente y listado completo de usuarios ya habían evolucionado más allá de sus SP originales (`bdcatalogo.sql` incluso redefinía `sp_buscar_productos`), por lo que permanecen como SQL parametrizado ejecutado vía `BaseRepository` (`fetchAll`/`fetchOne`), evitando divergencias de esquema y manteniendo la lógica transaccional y de dominio en PHP (`OrderService` + `TransactionManager`).

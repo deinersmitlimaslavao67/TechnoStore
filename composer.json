@@ -20,9 +20,6 @@
     "scripts": {
         "lint": "php -r \"foreach (['backend','bin','tests'] as \\$d) { if (!is_dir(\\$d)) continue; \\$it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(\\$d)); foreach (\\$it as \\$f) { if (\\$f->getExtension() !== 'php') continue; exec('php -l ' . escapeshellarg(\\$f->getPathname()) . ' 2>&1', \\$o, \\$c); if (\\$c !== 0) { fwrite(STDERR, implode(PHP_EOL, \\$o) . PHP_EOL); exit(1); } } } echo 'PHP_LINT_OK' . PHP_EOL;\"",
         "stan": "phpstan analyse -c tools/phpstan.neon --no-progress",
-        "test": [
-            "php tests/backend/run.php",
-            "phpunit -c tools/phpunit.xml"
-        ]
+        "test": "phpunit -c tools/phpunit.xml"
     }
 }

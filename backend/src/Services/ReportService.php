@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Services\Contract\ExporterInterface;
+
 use App\Report\ReportRegistry;
 use DateTimeImmutable;
 use DateTimeZone;

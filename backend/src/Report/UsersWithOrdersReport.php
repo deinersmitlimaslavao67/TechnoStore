@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Report;
 
 use App\Repository\Pdo\ReportRepository;
-use App\Services\ExporterInterface;
+use App\Services\Contract\ExporterInterface;
 
 /**
  * Reporte de usuarios que han confirmado al menos un pedido.

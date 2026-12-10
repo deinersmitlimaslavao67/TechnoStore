@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Http\Request\StoreSettingsRequest;
+
 use App\Repository\Contract\StoreSettingsRepositoryInterface;
 
 /**

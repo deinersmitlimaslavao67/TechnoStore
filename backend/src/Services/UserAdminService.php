@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Http\Request\ProfileRequest;
+
 use App\Core\SessionInterface;
 use App\Domain\Entity\User;
 use App\Domain\Exception\ForbiddenException;

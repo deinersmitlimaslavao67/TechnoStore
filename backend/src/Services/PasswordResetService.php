@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Services\Contract\NotificationServiceInterface;
+use App\Services\Contract\PasswordHasherInterface;
+
+use App\Core\ClientContext;
 use App\Core\Config;
-use App\Core\RateLimiter;
-use App\Core\Request;
+use App\Core\RateLimiterInterface;
 use App\Domain\Exception\DomainException;
 use App\Domain\Exception\ValidationException;
 use App\Repository\Contract\UserRepositoryInterface;
@@ -18,23 +21,21 @@ use App\Repository\Pdo\TransactionManager;
  */
 class PasswordResetService
 {
-    private Config $config;
-
     public function __construct(
         private UserRepositoryInterface $users,
         private PasswordResetTokenRepository $tokens,
         private PasswordHasherInterface $hasher,
-        private MailerInterface $mailer,
+        private NotificationServiceInterface $mailer,
         private TransactionManager $transactions,
-        ?Config $config = null,
-        private ?RateLimiter $rateLimiter = null
+        private Config $config,
+        private RateLimiterInterface $rateLimiter,
+        private ClientContext $clientContext
     ) {
-        $this->config = $config ?? Config::fromEnv();
     }
 
     public function requestReset(string $correo): void
     {
-        $this->rateLimiter?->hit('password_reset', Request::current()->ip(), $correo);
+        $this->rateLimiter->hit('password_reset', $this->clientContext->ip(), $correo);
 
         if (!filter_var($correo, FILTER_VALIDATE_EMAIL) || mb_strlen($correo) > 120) {
             throw new ValidationException('Correo no válido');

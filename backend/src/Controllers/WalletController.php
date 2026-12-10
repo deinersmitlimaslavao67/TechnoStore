@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\Request;
 use App\Core\Response;
 use App\Domain\Enum\Role;
 use App\Services\AuthService;
@@ -20,41 +21,36 @@ class WalletController
     ) {
     }
 
-    private function param(array $params, string $key, string $default = ''): string
-    {
-        return isset($params[$key]) ? trim((string) $params[$key]) : $default;
-    }
-
-    public function saldo(): void
+    public function saldo(Request $request): void
     {
         $u = $this->auth->needAuth();
         Response::json(['saldo' => $this->walletService->getSaldo((int) $u['id_usuario'])]);
     }
 
-    public function recargar(array $params = []): void
+    public function recargar(Request $request): void
     {
         // el cliente se recarga a sí mismo; el administrador puede recargar a otro usuario (id_usuario)
         $u = $this->auth->needAuth();
-        $targetParam = $this->param($params, 'id_usuario');
+        $targetParam = $request->input('id_usuario');
         $dest = (($u['rol'] ?? '') === Role::Administrador->value && $targetParam !== '')
             ? (int) $targetParam
             : (int) $u['id_usuario'];
 
-        $mov = $this->walletService->recargar($dest, $this->param($params, 'monto'));
+        $mov = $this->walletService->recargar($dest, $request->input('monto'));
 
         Response::json(['saldo' => $mov['saldo'], 'message' => 'Recarga realizada']);
     }
 
-    public function movimientos(): void
+    public function movimientos(Request $request): void
     {
         $u = $this->auth->needAuth();
         Response::json(['data' => $this->walletService->getMovimientos((int) $u['id_usuario'])]);
     }
 
-    public function comprobante(array $params = []): void
+    public function comprobante(Request $request): void
     {
         $u = $this->auth->needAuth();
-        $idPedido = (int) $this->param($params, 'id_pedido', '0');
+        $idPedido = (int) $request->input('id_pedido', '0');
         $isAdmin  = ($u['rol'] ?? '') === Role::Administrador->value;
 
         $data = $this->walletService->getComprobante($idPedido, (int) $u['id_usuario'], $isAdmin);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\Request;
 use App\Core\Response;
 use App\Services\AuthService;
 use App\Services\CartService;
@@ -19,33 +20,33 @@ class CartController
     ) {
     }
 
-    public function view(): void
+    public function view(Request $request): void
     {
         $user = $this->auth->needAuth();
         Response::json($this->cartService->getCart((int) $user['id_usuario']));
     }
 
-    public function add(array $input): void
+    public function add(Request $request): void
     {
         $user = $this->auth->needAuth();
-        $productId = (int) ($input['id_producto'] ?? 0);
-        $quantity  = max(1, (int) ($input['cantidad'] ?? 1));
+        $productId = (int) $request->input('id_producto', '0');
+        $quantity  = max(1, (int) $request->input('cantidad', '1'));
 
         $this->cartService->addItem((int) $user['id_usuario'], $productId, $quantity);
         Response::json(['message' => 'Producto añadido al carrito']);
     }
 
-    public function update(array $input): void
+    public function update(Request $request): void
     {
         $user = $this->auth->needAuth();
-        $productId = (int) ($input['id_producto'] ?? 0);
-        $quantity  = (int) ($input['cantidad'] ?? 0);
+        $productId = (int) $request->input('id_producto', '0');
+        $quantity  = (int) $request->input('cantidad', '0');
 
         $this->cartService->updateItemQuantity((int) $user['id_usuario'], $productId, $quantity);
         Response::json();
     }
 
-    public function clear(): void
+    public function clear(Request $request): void
     {
         $user = $this->auth->needAuth();
         $this->cartService->clear((int) $user['id_usuario']);

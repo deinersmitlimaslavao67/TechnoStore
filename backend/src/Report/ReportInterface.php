@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Report;
 
-use App\Services\ExporterInterface;
+use App\Services\Contract\ExporterInterface;
 
 /**
  * Estrategia para la generación de un reporte administrativo.

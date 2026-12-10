@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Report;
 
 use App\Repository\Pdo\ReportRepository;
-use App\Services\ExporterInterface;
+use App\Services\Contract\ExporterInterface;
 
 /**
  * Reporte de los 10 productos más comprados y los 10 menos comprados.

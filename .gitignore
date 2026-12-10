@@ -22,13 +22,10 @@ node_modules/
 .DS_Store
 Thumbs.db
 
-#Script de bases de datos
-*.sql
-config.php
-
-# Configuración compartida sin secretos requerida por el backend
-!backend/config/
-!backend/config/config.php
+# Respaldos SQL locales y configuración local con secretos (sin ocultar migraciones ni Config.php)
+/backend/database/*.local.sql
+/backend/database/dumps/
+/backend/config/config.local.php
 
 # Configuración SMTP local de Apache (contiene secretos)
 /.htaccess
@@ -37,11 +34,3 @@ config.php
 tools/.cache/
 .phpunit.cache/
 .phpstan.cache/
-
-# Esquemas y migraciones necesarios para desplegar
-!database/
-!features/feedback/schema.sql
-!backend/database/
-!backend/database/migrations/
-!backend/database/migrations/*.sql
-!backend/src/Core/Config.php

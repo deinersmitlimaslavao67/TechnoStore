@@ -9,7 +9,7 @@ use App\Domain\Exception\InsufficientFundsException;
 use App\Domain\ValueObject\Address;
 use App\Domain\ValueObject\Email;
 use App\Domain\ValueObject\Money;
-use App\Services\ImageUrlValidator;
+use App\Http\Request\ImageUrlValidator;
 use App\Services\ReceiptNumberGenerator;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;

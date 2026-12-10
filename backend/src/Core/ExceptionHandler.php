@@ -17,6 +17,7 @@ use Throwable;
 
 /**
  * Manejador centralizado de excepciones para todos los endpoints HTTP.
+ * Solo expone el mensaje exacto para excepciones de dominio; errores internos se registran en log.
  */
 class ExceptionHandler
 {
@@ -30,43 +31,48 @@ class ExceptionHandler
         }
     }
 
-    public function handle(Throwable $e): void
+    /**
+     * Construye el payload y código HTTP seguro para cualquier excepción (útil para tests y HTTP).
+     *
+     * @return array{status: int, message: string}
+     */
+    public function format(Throwable $e): array
     {
         if ($e instanceof DomainException) {
-            Response::error($e->getMessage(), $e->getHttpStatus());
-            return;
-        }
-
-        if ($e instanceof InvalidArgumentException || $e instanceof RuntimeException) {
-            Response::error($e->getMessage(), 400);
-            return;
+            return ['status' => $e->getHttpStatus(), 'message' => $e->getMessage()];
         }
 
         if ($e instanceof PDOException) {
             $info = $e->errorInfo ?? [];
             if (($info[0] ?? '') === '45000') {
-                Response::error((string) ($info[2] ?? 'Operación no permitida'), 400);
-                return;
+                return ['status' => 400, 'message' => (string) ($info[2] ?? 'Operación no permitida')];
             }
             if ((int) ($info[1] ?? 0) === 1062) {
-                Response::error('Ya existe un registro con ese correo o nombre', 409);
-                return;
-            }
-            if ((int) ($info[1] ?? 0) === 1054) {
-                Response::error(
-                    'La base de datos aún no está actualizada. Cierra sesión, vuelve a entrar y reintenta.',
-                    500
-                );
-                return;
+                return ['status' => 409, 'message' => 'Ya existe un registro con ese correo o nombre'];
             }
 
             error_log('[TechnoStore PDOException] ' . $e->getMessage());
-            Response::error('Error de base de datos', 500);
-            return;
+            return ['status' => 500, 'message' => 'Error de base de datos'];
+        }
+
+        if ($e instanceof InvalidArgumentException) {
+            error_log('[TechnoStore InvalidArgumentException] ' . $e->getMessage());
+            return ['status' => 400, 'message' => 'Solicitud inválida'];
+        }
+
+        if ($e instanceof RuntimeException) {
+            error_log('[TechnoStore RuntimeException] ' . $e->getMessage());
+            return ['status' => 500, 'message' => 'Error interno del servidor'];
         }
 
         error_log('[TechnoStore] ' . $e->getMessage());
-        Response::error('Error interno del servidor', 500);
+        return ['status' => 500, 'message' => 'Error interno del servidor'];
+    }
+
+    public function handle(Throwable $e): void
+    {
+        $formatted = $this->format($e);
+        Response::error($formatted['message'], $formatted['status']);
     }
 
     public function statusFor(Throwable $e): int
@@ -79,7 +85,7 @@ class ExceptionHandler
             $e instanceof InsufficientFundsException => $e->getHttpStatus(),
             $e instanceof DomainException            => $e->getHttpStatus(),
             $e instanceof InvalidArgumentException   => 400,
-            $e instanceof RuntimeException           => 400,
+            $e instanceof RuntimeException           => 500,
             $e instanceof PDOException               => 500,
             default                                  => 500,
         };

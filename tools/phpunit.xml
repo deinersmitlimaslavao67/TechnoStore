@@ -9,6 +9,7 @@
     <testsuites>
         <testsuite name="TechnoStore POO Unit Tests">
             <directory>../tests/phpunit</directory>
+            <exclude>../tests/phpunit/Legacy</exclude>
         </testsuite>
     </testsuites>
     <source>

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Http\Request\ProfileRequest;
+use App\Services\Contract\PasswordHasherInterface;
+
 use App\Core\SessionInterface;
 use App\Domain\Exception\ValidationException;
 use App\Repository\Contract\UserRepositoryInterface;

@@ -29,25 +29,29 @@ jobs:
 
       - name: PHP syntax lint (php -l)
         run: |
-          find backend bin tests/backend -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+          find backend bin tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
 
-      - name: Run backend unit tests
+      - name: Run backend unit tests (PHPUnit)
         run: |
-          if [ -f tests/backend/run.php ]; then
-            php tests/backend/run.php
-          fi
-          if [ -f vendor/bin/phpunit ] && [ -f tools/phpunit.xml ]; then
-            vendor/bin/phpunit -c tools/phpunit.xml
-          fi
+          mkdir -p tools/.cache
+          vendor/bin/phpunit -c tools/phpunit.xml --log-junit tools/.cache/phpunit-junit.xml
 
-      - name: Run PHPStan static analysis (if configured)
-        run: |
-          if [ -f vendor/bin/phpstan ] && [ -f tools/phpstan.neon ]; then
-            vendor/bin/phpstan analyse -c tools/phpstan.neon --no-progress
-          fi
+      - name: Publish PHPUnit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phpunit-junit-report
+          path: tools/.cache/phpunit-junit.xml
+          if-no-files-found: ignore
+
+      - name: Run PHPStan static analysis
+        run: vendor/bin/phpstan analyse -c tools/phpstan.neon --no-progress
+
+      - name: Composer security audit
+        run: composer audit --no-interaction
 
   frontend:
-    name: Frontend (ESLint & Vitest)
+    name: Frontend (ESLint, Vitest & Audit)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -67,3 +71,6 @@ jobs:
 
       - name: Run frontend unit tests (Vitest)
         run: npm test
+
+      - name: npm security audit
+        run: npm audit --omit=dev

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Http\Request\CheckoutRequest;
+use App\Services\Contract\WalletServiceInterface;
+
 use App\Domain\Entity\Order as OrderEntity;
 use App\Domain\Enum\OrderStatus;
 use App\Domain\Enum\PaymentMethod;
 use App\Domain\Enum\TransactionType;
-use App\Domain\Event\EventDispatcher;
 use App\Domain\Event\EventDispatcherInterface;
 use App\Domain\Event\OrderStatusChanged;
 use App\Domain\Exception\ForbiddenException;
@@ -25,17 +27,13 @@ use App\Repository\Contract\TransactionManagerInterface;
  */
 class OrderService
 {
-    private EventDispatcherInterface $events;
-
     public function __construct(
         private OrderRepositoryInterface $orders,
         private CartRepositoryInterface $carts,
         private TransactionManagerInterface $transactions,
         private WalletServiceInterface $walletService,
-        private OrderNotifierInterface $orderNotifier,
-        ?EventDispatcherInterface $events = null
+        private EventDispatcherInterface $events
     ) {
-        $this->events = $events ?? self::createDefaultDispatcher($this->orderNotifier);
     }
 
     public function getUserOrders(int $userId): array
@@ -191,8 +189,9 @@ class OrderService
             $previousStatus = $orderEntity->status;
             $targetStatus = $newStatus instanceof OrderStatus ? $newStatus : OrderStatus::tryFrom($newStatus);
             if ($targetStatus === null) {
+                $requestedStatus = is_string($newStatus) ? $newStatus : $newStatus->value;
                 throw new ValidationException(
-                    "No se puede pasar un pedido de {$previousStatus->value} a {$newStatus}"
+                    "No se puede pasar un pedido de {$previousStatus->value} a {$requestedStatus}"
                 );
             }
 
@@ -242,16 +241,5 @@ class OrderService
         }
 
         return false;
-    }
-
-    private static function createDefaultDispatcher(OrderNotifierInterface $notifier): EventDispatcherInterface
-    {
-        $dispatcher = new EventDispatcher();
-        $dispatcher->listen(
-            OrderStatusChanged::class,
-            new OrderStatusNotificationListener($notifier)
-        );
-
-        return $dispatcher;
     }
 }

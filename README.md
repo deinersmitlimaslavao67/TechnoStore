@@ -40,11 +40,14 @@ El proyecto mantiene una raíz limpia con únicamente `index.php` como punto de 
 * **`docs/`**: Anexos, evaluaciones, documentos de calidad, ADR y video del proyecto. El SRS está en `docs/Anexos/SRS/` y el modelo entidad-relación en `docs/Anexos/MER/`.
 * **`vendor/`**: Dependencias externas gestionadas mediante Composer (incluyendo PHPMailer).
 
-### Arquitectura POO (`backend/src/`, namespace `App\`)
-* **`Core/`**: `Config`, `Container`, `Database`, `Request`, `Response`, `Router`, `ExceptionHandler`, `SessionInterface`/`NativeSession`, `RateLimiter` y `Middleware/` (`MethodGuard`, `CsrfMiddleware`, `AuthMiddleware`, `AdminMiddleware`, `SessionGuard`).
+### Arquitectura en Capas POO (`backend/src/`, namespace `App\`)
+Consulta el diagrama completo en [docs/arquitectura-capas.md](docs/arquitectura-capas.md):
+* **`Core/` y `Core/Middleware/`**: `Kernel`, `Config`, `Container`, `Database`, `Request`, `Response`, `ClientContext`, `Router` (resolución DI), `ExceptionHandler`, `SessionInterface`/`NativeSession`, `RateLimiterInterface`/`RateLimiter`/`NullRateLimiter` y middlewares (`MethodGuard`, `CsrfMiddleware`, `AuthMiddleware`, `AdminMiddleware`, `SessionGuard`).
+* **`Controllers/` y `Http/Request/`**: Controladores delgados tipados con `Request`, FormRequests (`ProductRequest`, `CategoryRequest`, `CheckoutRequest`, `ProfileRequest`, `StoreSettingsRequest`) e `ImageUrlValidator`.
 * **`Domain/`**: Enums PHP 8.1 (`Role`, `OrderStatus`, `PaymentMethod`, `TransactionType`), entidades (`User`, `Product`, `Category`, `Order`, `OrderItem`, `Wallet`, `StoreSettings`), value objects (`Email`, `Money`, `Address`), eventos (`OrderStatusChanged`) y excepciones de dominio.
-* **`Repository/`**: Contratos (`Contract/`) e implementaciones PDO (`Pdo/`) extendiendo `BaseRepository` y `TransactionManager`.
-* **`Services/`**, **`Controllers/`**, **`Report/`** e **`Infrastructure/Mail/`**: Casos de uso con inyección de dependencias, patrón Strategy para reportes `.xlsx` y envío de correos desacoplado mediante `MailerInterface`.
+* **`Services/` y `Services/Contract/`**: Casos de uso puros con inyección de dependencias explícita (sin `PDO`, `Request::current()` ni `Response`) y contratos de servicio.
+* **`Report/`**: Patrón Strategy (`ReportInterface`, `ReportRegistry` y reportes `.xlsx`).
+* **`Repository/` (`Contract/` + `Pdo/`) e `Infrastructure/` (`Mail/`, `Export/`, `Storage/`, `Geo/`, `Security/`)**: Implementaciones desacopladas detrás de interfaces.
 
 ---
 
@@ -71,16 +74,25 @@ Antes de iniciar, asegúrate de contar con lo siguiente:
    ```bash
    php bin/migrate.php
    ```
+   *(Si usas usuarios de ejemplo en desarrollo local, actualiza sus contraseñas con `php backend/database/dev_seed_passwords.php` si está presente o regístrate desde la tienda).*
 
-3. **Configurar variables de entorno:** revisa [`.env.example`](.env.example). Por defecto se usan `127.0.0.1:3306`, la base `catalogo_ecommerce`, el usuario `root` y contraseña vacía (valores estándar de XAMPP). Si tu instalación usa otros valores o deseas activar correo SMTP, defínelos con `SetEnv` en `.htaccess` (ignorado en Git) o en el entorno del servidor.
+3. **Opción alternativa con Docker Compose:**
+   ```bash
+   docker compose up -d --build
+   docker compose exec backend php bin/migrate.php
+   ```
 
-4. **Abrir la tienda:** visita `http://localhost/TechnoStore/`. Si la conexión falla, revisa el log de errores de PHP/Apache y confirma que MySQL está iniciado, que importaste el esquema y que las credenciales corresponden.
+4. **Configurar variables de entorno:** revisa [`.env.example`](.env.example). Por defecto se usan `127.0.0.1:3306`, la base `catalogo_ecommerce`, el usuario `root` y contraseña vacía (valores estándar de XAMPP). Si tu instalación usa otros valores o deseas activar correo SMTP, defínelos con `SetEnv` en `.htaccess` (ignorado en Git) o en el entorno del servidor.
+
+5. **Abrir la tienda:** visita `http://localhost/TechnoStore/` (o `http://localhost:8080/` con Docker).
 
 ## 🧪 Pruebas, Calidad y Flujo de Ramas
 
-* **Pruebas backend:** `php tests/backend/run.php`
+* **Pruebas backend unificadas (PHPUnit):** `composer test` (`vendor/bin/phpunit -c tools/phpunit.xml`)
+* **Análisis estático (PHPStan nivel 7):** `composer stan` (`vendor/bin/phpstan analyse -c tools/phpstan.neon --no-progress`)
+* **Sintaxis PHP:** `composer lint`
 * **Lint y pruebas frontend:** `npm ci && npm run lint && npm test`
-* **CI (GitHub Actions):** cada Push o Pull Request hacia `dev` o `main` ejecuta `.github/workflows/ci.yml` (`composer validate`, `php -l`, pruebas backend, ESLint y Vitest).
+* **CI (GitHub Actions):** cada Push o Pull Request hacia `dev` o `main` ejecuta `.github/workflows/ci.yml` (`composer validate`, `php -l`, PHPUnit con reporte JUnit, PHPStan nivel 7, `composer audit`, ESLint, Vitest y `npm audit --omit=dev`).
 * **Convención de ramas:** todo desarrollo parte de `dev` actualizado y se integra mediante Pull Request hacia `dev` usando `.github/PULL_REQUEST_TEMPLATE.md`; únicamente el líder técnico integra `dev → main`.
 
 ## 📎 Recursos y anexos

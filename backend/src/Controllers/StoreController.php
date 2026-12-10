@@ -7,7 +7,7 @@ namespace App\Controllers;
 use App\Core\Request;
 use App\Core\Response;
 use App\Services\AuthService;
-use App\Services\StoreSettingsRequest;
+use App\Http\Request\StoreSettingsRequest;
 use App\Services\StoreSettingsService;
 
 class StoreController

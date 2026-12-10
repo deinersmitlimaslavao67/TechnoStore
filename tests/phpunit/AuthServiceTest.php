@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use App\Core\ClientContext;
+use App\Core\NullRateLimiter;
+use App\Core\RateLimiterInterface;
 use App\Core\SessionInterface;
 use App\Domain\Entity\User;
 use App\Domain\Enum\Role;
@@ -11,13 +14,12 @@ use App\Domain\Exception\DomainException;
 use App\Domain\Exception\ForbiddenException;
 use App\Repository\Contract\UserRepositoryInterface;
 use App\Services\AuthService;
-use App\Services\MailerInterface;
-use App\Services\PasswordHasherInterface;
+use App\Services\Contract\PasswordHasherInterface;
 use PHPUnit\Framework\TestCase;
 
 final class AuthServiceTest extends TestCase
 {
-    private function createAuth(User $storedUser): array
+    private function createAuth(User $storedUser, ?RateLimiterInterface $limiter = null): array
     {
         $users = new class ($storedUser) implements UserRepositoryInterface {
             public function __construct(private User $u) {}
@@ -54,13 +56,7 @@ final class AuthServiceTest extends TestCase
             public function set(string $key, mixed $value): void { $this->bag[$key] = $value; }
         };
 
-        $mailer = new class () implements MailerInterface {
-            public function sendPasswordRecovery(string $correo, string $nombre, string $url): bool { return true; }
-            public function sendPasswordReset(string $correo, string $nombre, string $url): bool { return true; }
-            public function notifyOrder(int $idPedido): bool { return true; }
-        };
-
-        return [new AuthService($users, $hasher, $session, $mailer), $session];
+        return [new AuthService($users, $hasher, $session, $limiter ?? new NullRateLimiter(), new ClientContext('127.0.0.1')), $session];
     }
 
     public function testLoginSucceedsAndStoresSessionWithoutPasswordHash(): void
@@ -94,5 +90,34 @@ final class AuthServiceTest extends TestCase
 
         $this->expectException(ForbiddenException::class);
         $auth->needAdmin();
+    }
+
+    public function testLoginRespectsInMemoryRateLimiterWithoutTouchingDisk(): void
+    {
+        $user = new User('Ana', 'Lopez', 'ana@test.com', Role::Cliente, 1, null, null, null, null, null, 'hashed:secret123');
+        $inMemoryLimiter = new class () implements RateLimiterInterface {
+            private int $attempts = 0;
+            public function hit(string $scope, string $ip, string $email, int $maxAttempts = 5, int $windowSeconds = 300): void
+            {
+                $this->attempts++;
+                if ($this->attempts > 2) {
+                    throw new DomainException('Demasiados intentos', 429);
+                }
+            }
+            public function clear(string $scope, string $ip, string $email): void {}
+        };
+
+        [$auth] = $this->createAuth($user, $inMemoryLimiter);
+
+        for ($i = 0; $i < 2; $i++) {
+            try {
+                $auth->login('ana@test.com', 'bad');
+            } catch (DomainException) {
+            }
+        }
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('Demasiados intentos');
+        $auth->login('ana@test.com', 'secret123');
     }
 }

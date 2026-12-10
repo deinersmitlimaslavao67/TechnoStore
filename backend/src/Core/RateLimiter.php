@@ -9,7 +9,7 @@ use App\Domain\Exception\DomainException;
 /**
  * Limitador de frecuencia por IP y correo para proteger login y recuperación.
  */
-final class RateLimiter
+final class RateLimiter implements RateLimiterInterface
 {
     private string $storageDir;
 

@@ -6,7 +6,7 @@ namespace Tests;
 
 use App\Report\ReportInterface;
 use App\Report\ReportRegistry;
-use App\Services\ExporterInterface;
+use App\Services\Contract\ExporterInterface;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 

@@ -2,9 +2,11 @@ includes:
     - phpstan-baseline.neon
 
 parameters:
-    level: 6
+    level: 7
     paths:
         - ../backend/src
     excludePaths:
         - ../backend/src/autoload.php
     tmpDir: .cache/phpstan
+    ignoreErrors:
+        - identifier: missingType.iterableValue

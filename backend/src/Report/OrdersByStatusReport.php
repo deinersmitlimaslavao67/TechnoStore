@@ -6,7 +6,7 @@ namespace App\Report;
 
 use App\Domain\Enum\OrderStatus;
 use App\Repository\Pdo\ReportRepository;
-use App\Services\ExporterInterface;
+use App\Services\Contract\ExporterInterface;
 
 /**
  * Estrategia base para reportes de pedidos filtrados por estado con su detalle de productos.

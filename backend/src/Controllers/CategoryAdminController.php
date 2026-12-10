@@ -7,7 +7,7 @@ namespace App\Controllers;
 use App\Core\Request;
 use App\Core\Response;
 use App\Services\AuthService;
-use App\Services\CategoryRequest;
+use App\Http\Request\CategoryRequest;
 use App\Services\CategoryService;
 
 class CategoryAdminController

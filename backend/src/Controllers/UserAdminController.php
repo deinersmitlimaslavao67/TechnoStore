@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\Request;
 use App\Core\Response;
 use App\Services\AuthService;
-use App\Services\ProfileRequest;
+use App\Http\Request\ProfileRequest;
 use App\Services\UserAdminService;
 
 /**
@@ -20,49 +21,47 @@ class UserAdminController
     ) {
     }
 
-    private function param(array $params, string $key, string $default = ''): string
-    {
-        return isset($params[$key]) ? trim((string) $params[$key]) : $default;
-    }
-
-    public function listar(): void
+    public function listar(Request $request): void
     {
         $this->auth->needAdmin();
         Response::json(['data' => $this->userAdmin->listActive()]);
     }
 
-    public function cambiarRol(array $params = []): void
+    public function cambiarRol(Request $request): void
     {
         $u = $this->auth->needAdmin();
         $this->userAdmin->changeRole(
             (int) $u['id_usuario'],
-            (int) $this->param($params, 'id_usuario', '0'),
-            $this->param($params, 'rol')
+            (int) $request->input('id_usuario', '0'),
+            $request->input('rol')
         );
         Response::json();
     }
 
-    public function eliminar(array $params = []): void
+    public function eliminar(Request $request): void
     {
         $u = $this->auth->needAdmin();
         $this->userAdmin->deleteUser(
             (int) $u['id_usuario'],
-            (int) $this->param($params, 'id_usuario', '0')
+            (int) $request->input('id_usuario', '0')
         );
         Response::json();
     }
 
-    public function actualizar(array $params = []): void
+    public function actualizar(Request $request): void
     {
         $u = $this->auth->needAdmin();
         $this->userAdmin->updateUser(
             (int) $u['id_usuario'],
-            (int) $this->param($params, 'id_usuario', '0'),
-            ProfileRequest::fromArray($params)
+            (int) $request->input('id_usuario', '0'),
+            ProfileRequest::fromArray($request->all())
         );
         Response::json();
     }
 
+    /**
+     * @return array<int, array<string, mixed>>
+     */
     public function listarEliminados(): array
     {
         $this->auth->needAdmin();

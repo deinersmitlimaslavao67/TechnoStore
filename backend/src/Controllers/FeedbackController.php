@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\Request;
 use App\Core\Response;
 use App\Domain\Exception\DomainException;
+use App\Domain\Exception\ValidationException;
 use App\Services\AuthService;
 use App\Services\FeedbackService;
 
@@ -20,26 +22,39 @@ class FeedbackController
     ) {
     }
 
-    public function list(): void
+    public function list(Request $request): void
     {
         $user = $this->requireAuthenticatedUser();
         Response::json(['data' => $this->feedback->listAll($user)]);
     }
 
-    public function submit(array $input): void
+    public function submit(Request $request): void
     {
+        $input = $request->json();
+        if (empty($input)) {
+            throw new ValidationException('Solicitud no válida.');
+        }
+
         $user = $this->requireAuthenticatedUser();
         $id = $this->feedback->submit($user, $input);
         Response::json(['id_reporte' => $id], 201);
     }
 
-    public function updateStatus(array $input): void
+    public function updateStatus(Request $request): void
     {
+        $input = $request->json();
+        if (empty($input)) {
+            throw new ValidationException('Solicitud no válida.');
+        }
+
         $user = $this->requireAuthenticatedUser();
         $this->feedback->updateStatus($user, $input);
         Response::json();
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function requireAuthenticatedUser(): array
     {
         $user = $this->auth->currentUser();
