@@ -16,7 +16,7 @@ use Throwable;
 /**
  * Servicio instanciable de notificaciones por correo usando transporte desacoplado y plantillas DTO.
  */
-class MailerService implements MailerInterface
+class MailerService implements MailerInterface, OrderNotifierInterface
 {
     private Config $config;
     private OrderMailTemplate $orderTemplate;

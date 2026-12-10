@@ -3,10 +3,8 @@
 namespace App\Controllers;
 
 use App\Core\Response;
-use App\Domain\Exception\NotFoundException;
-use App\Domain\Exception\ValidationException;
-use App\Repository\Contract\CartRepositoryInterface;
 use App\Services\AuthService;
+use App\Services\CartService;
 
 /**
  * Controlador del carrito de compras del usuario autenticado.
@@ -14,7 +12,7 @@ use App\Services\AuthService;
 class CartController
 {
     public function __construct(
-        private CartRepositoryInterface $carts,
+        private CartService $cartService,
         private AuthService $auth
     ) {
     }
@@ -22,17 +20,7 @@ class CartController
     public function view(): void
     {
         $user = $this->auth->needAuth();
-        $userId = (int) $user['id_usuario'];
-        $items = $this->carts->getItems($userId);
-        $address = $this->carts->getShippingAddress($userId);
-
-        Response::json([
-            'data'      => $items,
-            'direccion' => $address['direccion'],
-            'pais'      => $address['pais'],
-            'ciudad'    => $address['ciudad'],
-            'barrio'    => $address['barrio'],
-        ]);
+        Response::json($this->cartService->getCart((int) $user['id_usuario']));
     }
 
     public function add(array $input): void
@@ -41,7 +29,7 @@ class CartController
         $productId = (int) ($input['id_producto'] ?? 0);
         $quantity  = max(1, (int) ($input['cantidad'] ?? 1));
 
-        $this->carts->addItem((int) $user['id_usuario'], $productId, $quantity);
+        $this->cartService->addItem((int) $user['id_usuario'], $productId, $quantity);
         Response::json(['message' => 'Producto añadido al carrito']);
     }
 
@@ -51,33 +39,14 @@ class CartController
         $productId = (int) ($input['id_producto'] ?? 0);
         $quantity  = (int) ($input['cantidad'] ?? 0);
 
-        $cartId = $this->carts->findActiveCartId((int) $user['id_usuario']);
-        if (!$cartId) {
-            throw new ValidationException('Tu carrito está vacío');
-        }
-
-        if ($quantity <= 0) {
-            $this->carts->removeItem($cartId, $productId);
-            Response::json();
-            return;
-        }
-
-        $stock = $this->carts->findActiveProductStock($productId);
-        if ($stock === null) {
-            throw new NotFoundException('El producto ya no está disponible');
-        }
-        if ($quantity > $stock) {
-            throw new ValidationException("Solo hay $stock unidades disponibles");
-        }
-
-        $this->carts->updateItemQuantity($cartId, $productId, $quantity);
+        $this->cartService->updateItemQuantity((int) $user['id_usuario'], $productId, $quantity);
         Response::json();
     }
 
     public function clear(): void
     {
         $user = $this->auth->needAuth();
-        $this->carts->clear((int) $user['id_usuario']);
+        $this->cartService->clear((int) $user['id_usuario']);
         Response::json();
     }
 }

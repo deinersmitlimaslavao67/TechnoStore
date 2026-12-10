@@ -21,6 +21,9 @@ use App\Core\Middleware\AdminMiddleware;
 use App\Core\Middleware\AuthMiddleware;
 use App\Core\Middleware\CsrfMiddleware;
 use App\Core\Middleware\SessionGuard;
+use App\Domain\Event\EventDispatcher;
+use App\Domain\Event\EventDispatcherInterface;
+use App\Domain\Event\OrderStatusChanged;
 use App\Infrastructure\Mail\MailConfig;
 use App\Infrastructure\Mail\MailerInterface as TransportMailerInterface;
 use App\Infrastructure\Mail\NullMailer;
@@ -39,6 +42,7 @@ use App\Repository\Contract\CategoryRepositoryInterface;
 use App\Repository\Contract\OrderRepositoryInterface;
 use App\Repository\Contract\ProductRepositoryInterface;
 use App\Repository\Contract\StoreSettingsRepositoryInterface;
+use App\Repository\Contract\TransactionManagerInterface;
 use App\Repository\Contract\UserRepositoryInterface;
 use App\Repository\Contract\WalletRepositoryInterface;
 use App\Repository\Pdo\FeedbackRepository;
@@ -53,6 +57,7 @@ use App\Repository\Pdo\PdoWalletRepository;
 use App\Repository\Pdo\ReportRepository;
 use App\Repository\Pdo\TransactionManager;
 use App\Services\AuthService;
+use App\Services\CartService;
 use App\Services\ExporterInterface;
 use App\Services\FeedbackService;
 use App\Services\GeoProviderInterface;
@@ -61,7 +66,9 @@ use App\Services\LocalImageStorage;
 use App\Services\MailerInterface;
 use App\Services\MailerService;
 use App\Services\NominatimGeoProvider;
+use App\Services\OrderNotifierInterface;
 use App\Services\OrderService;
+use App\Services\OrderStatusNotificationListener;
 use App\Services\PasswordHasherInterface;
 use App\Services\PasswordResetService;
 use App\Services\PhpPasswordHasher;
@@ -71,6 +78,7 @@ use App\Services\ReportService;
 use App\Services\ResourcesService;
 use App\Services\UserAdminService;
 use App\Services\WalletService;
+use App\Services\WalletServiceInterface;
 use App\Services\XlsxExporter;
 use PDO;
 use RuntimeException;
@@ -135,6 +143,7 @@ final class Container
         $container->set(PDO::class, static fn(self $c): PDO => $c->get(Database::class)->pdo());
 
         $container->set(TransactionManager::class, static fn(self $c): TransactionManager => new TransactionManager($c->get(PDO::class)));
+        $container->set(TransactionManagerInterface::class, static fn(self $c): TransactionManagerInterface => $c->get(TransactionManager::class));
 
         // Repositorios
         $container->set(ProductRepositoryInterface::class, static fn(self $c): PdoProductRepository => new PdoProductRepository($c->get(PDO::class)));
@@ -172,6 +181,14 @@ final class Container
             $c->get(PasswordResetMailTemplate::class)
         ));
         $container->set(MailerInterface::class, static fn(self $c): MailerInterface => $c->get(MailerService::class));
+        $container->set(OrderNotifierInterface::class, static fn(self $c): OrderNotifierInterface => $c->get(MailerService::class));
+        $container->set(OrderStatusNotificationListener::class, static fn(self $c): OrderStatusNotificationListener => new OrderStatusNotificationListener($c->get(OrderNotifierInterface::class)));
+        $container->set(EventDispatcherInterface::class, static function (self $c): EventDispatcherInterface {
+            $dispatcher = new EventDispatcher();
+            $dispatcher->listen(OrderStatusChanged::class, $c->get(OrderStatusNotificationListener::class));
+
+            return $dispatcher;
+        });
         $container->set(ReceiptNumberGenerator::class, static fn(): ReceiptNumberGenerator => new ReceiptNumberGenerator());
         $container->set(AuthService::class, static fn(self $c): AuthService => new AuthService(
             $c->get(UserRepositoryInterface::class),
@@ -201,15 +218,20 @@ final class Container
         ));
         $container->set(WalletService::class, static fn(self $c): WalletService => new WalletService(
             $c->get(WalletRepositoryInterface::class),
-            $c->get(TransactionManager::class),
+            $c->get(TransactionManagerInterface::class),
             $c->get(ReceiptNumberGenerator::class)
+        ));
+        $container->set(WalletServiceInterface::class, static fn(self $c): WalletServiceInterface => $c->get(WalletService::class));
+        $container->set(CartService::class, static fn(self $c): CartService => new CartService(
+            $c->get(CartRepositoryInterface::class)
         ));
         $container->set(OrderService::class, static fn(self $c): OrderService => new OrderService(
             $c->get(OrderRepositoryInterface::class),
             $c->get(CartRepositoryInterface::class),
-            $c->get(TransactionManager::class),
-            $c->get(WalletService::class),
-            $c->get(MailerService::class)
+            $c->get(TransactionManagerInterface::class),
+            $c->get(WalletServiceInterface::class),
+            $c->get(OrderNotifierInterface::class),
+            $c->get(EventDispatcherInterface::class)
         ));
         $container->set(GeoProviderInterface::class, static fn(): GeoProviderInterface => new NominatimGeoProvider());
         $container->set(ImageStorageInterface::class, static fn(): ImageStorageInterface => new LocalImageStorage());
@@ -241,7 +263,7 @@ final class Container
         $container->set(ProductAdminController::class, static fn(self $c): ProductAdminController => new ProductAdminController($c->get(ProductRepositoryInterface::class), $c->get(AuthService::class)));
         $container->set(CategoryAdminController::class, static fn(self $c): CategoryAdminController => new CategoryAdminController($c->get(CategoryRepositoryInterface::class), $c->get(AuthService::class)));
         $container->set(StoreController::class, static fn(self $c): StoreController => new StoreController($c->get(StoreSettingsRepositoryInterface::class), $c->get(AuthService::class)));
-        $container->set(CartController::class, static fn(self $c): CartController => new CartController($c->get(CartRepositoryInterface::class), $c->get(AuthService::class)));
+        $container->set(CartController::class, static fn(self $c): CartController => new CartController($c->get(CartService::class), $c->get(AuthService::class)));
         $container->set(OrderController::class, static fn(self $c): OrderController => new OrderController($c->get(OrderService::class), $c->get(AuthService::class)));
         $container->set(WalletController::class, static fn(self $c): WalletController => new WalletController($c->get(WalletService::class), $c->get(AuthService::class)));
         $container->set(ReportController::class, static fn(self $c): ReportController => new ReportController($c->get(ReportService::class), $c->get(AuthService::class)));
