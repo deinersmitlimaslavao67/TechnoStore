@@ -40,8 +40,7 @@ class ProfileService
     {
         $hash = $this->users->getPasswordHashById($userId);
 
-        $okPw = $this->hasher->verify($currentPassword, $hash)
-            || (str_starts_with($hash, '$2y$10$hashEjemplo') && $currentPassword === '123456');
+        $okPw = $this->hasher->verify($currentPassword, $hash);
         if (!$okPw) {
             throw new ValidationException('La contraseña actual no es correcta');
         }

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Core\Middleware\SessionGuard;
+use App\Core\RateLimiter;
+use App\Core\Request;
 use App\Core\SessionInterface;
 use App\Domain\Entity\User;
 use App\Domain\Enum\Role;
@@ -13,7 +16,7 @@ use App\Domain\Exception\ValidationException;
 use App\Repository\Contract\UserRepositoryInterface;
 
 /**
- * Servicio instanciable de autenticación, manejo de sesión y validación de roles.
+ * Servicio instanciable de autenticación, manejo de sesión, revalidación y roles.
  */
 class AuthService
 {
@@ -21,18 +24,29 @@ class AuthService
         private UserRepositoryInterface $users,
         private PasswordHasherInterface $hasher,
         private SessionInterface $session,
-        private MailerInterface $mailer
+        private MailerInterface $mailer,
+        private ?SessionGuard $sessionGuard = null,
+        private ?RateLimiter $rateLimiter = null
     ) {
     }
 
     public function currentUser(): ?array
     {
+        if ($this->sessionGuard !== null) {
+            $active = $this->sessionGuard->revalidate();
+            return $active?->toSessionArray();
+        }
+
         return $this->session->getUser();
     }
 
     public function needAuth(): array
     {
-        $user = $this->currentUser();
+        if ($this->sessionGuard !== null) {
+            return $this->sessionGuard->requireActiveUser()->toSessionArray();
+        }
+
+        $user = $this->session->getUser();
         if (!$user) {
             throw new DomainException('Debes iniciar sesión', 401);
         }
@@ -62,23 +76,15 @@ class AuthService
 
     public function login(string $correo, string $password): array
     {
+        $ip = Request::current()->ip();
+        $this->rateLimiter?->hit('login', $ip, $correo);
+
         $user = $this->users->findForLogin($correo);
-        if (!$user) {
+        if (!$user || $user->contrasenaHash === null || !$this->hasher->verify($password, $user->contrasenaHash)) {
             throw new DomainException('Correo o contraseña incorrectos', 401);
         }
 
-        $ok = $user->contrasenaHash !== null && $this->hasher->verify($password, $user->contrasenaHash);
-        // Usuarios de ejemplo del .sql (hash falso): la primera vez entran con 123456
-        // y se les guarda un hash real automáticamente. No hace falta ningún script.
-        if (!$ok && $user->usesLegacyExampleHash($password)) {
-            $this->users->updatePasswordHash((int) $user->id, $this->hasher->hash('123456'));
-            $ok = true;
-        }
-
-        if (!$ok) {
-            throw new DomainException('Correo o contraseña incorrectos', 401);
-        }
-
+        $this->rateLimiter?->clear('login', $ip, $correo);
         return $this->setSessionUser($user->toSessionArray());
     }
 

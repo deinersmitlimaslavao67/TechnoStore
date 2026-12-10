@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Config;
+use App\Core\RateLimiter;
+use App\Core\Request;
 use App\Domain\Exception\DomainException;
 use App\Domain\Exception\ValidationException;
 use App\Repository\Contract\UserRepositoryInterface;
@@ -24,13 +26,16 @@ class PasswordResetService
         private PasswordHasherInterface $hasher,
         private MailerInterface $mailer,
         private TransactionManager $transactions,
-        ?Config $config = null
+        ?Config $config = null,
+        private ?RateLimiter $rateLimiter = null
     ) {
         $this->config = $config ?? Config::fromEnv();
     }
 
     public function requestReset(string $correo): void
     {
+        $this->rateLimiter?->hit('password_reset', Request::current()->ip(), $correo);
+
         if (!filter_var($correo, FILTER_VALIDATE_EMAIL) || mb_strlen($correo) > 120) {
             throw new ValidationException('Correo no válido');
         }

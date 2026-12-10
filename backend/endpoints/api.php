@@ -2,13 +2,15 @@
 
 declare(strict_types=1);
 
-session_start();
 require __DIR__ . '/../src/autoload.php';
 
 use App\Core\Container;
 use App\Core\ExceptionHandler;
+use App\Core\NativeSession;
 use App\Core\Request;
 use App\Core\Router;
+
+NativeSession::start();
 
 $container = Container::bootstrap();
 $request   = Request::fromGlobals();

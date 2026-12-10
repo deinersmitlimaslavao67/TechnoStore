@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Core;
 
 /**
- * Abstracción de manejo de sesión para desacoplar servicios de $_SESSION.
+ * Abstracción de manejo de sesión para desacoplar servicios y middlewares de $_SESSION.
  */
 interface SessionInterface
 {
@@ -18,4 +18,8 @@ interface SessionInterface
     public function clear(): void;
 
     public function regenerate(): void;
+
+    public function get(string $key, mixed $default = null): mixed;
+
+    public function set(string $key, mixed $value): void;
 }

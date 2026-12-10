@@ -71,13 +71,6 @@ class User
         return password_verify($plainPassword, $this->contrasenaHash);
     }
 
-    public function usesLegacyExampleHash(string $plainPassword): bool
-    {
-        return $this->contrasenaHash !== null
-            && str_starts_with($this->contrasenaHash, '$2y$10$hashEjemplo')
-            && $plainPassword === '123456';
-    }
-
     public function toSessionArray(): array
     {
         return [

@@ -17,6 +17,10 @@ use App\Controllers\ResourceController;
 use App\Controllers\StoreController;
 use App\Controllers\UserAdminController;
 use App\Controllers\WalletController;
+use App\Core\Middleware\AdminMiddleware;
+use App\Core\Middleware\AuthMiddleware;
+use App\Core\Middleware\CsrfMiddleware;
+use App\Core\Middleware\SessionGuard;
 use App\Report\DeliveredOrdersReport;
 use App\Report\PendingOrdersReport;
 use App\Report\ReportRegistry;
@@ -117,6 +121,7 @@ final class Container
         $container->set(Request::class, static fn(): Request => Request::current(), false);
         $container->set(SessionInterface::class, static fn(): SessionInterface => new NativeSession());
         $container->set(PasswordHasherInterface::class, static fn(): PasswordHasherInterface => new PhpPasswordHasher());
+        $container->set(RateLimiter::class, static fn(): RateLimiter => new RateLimiter());
         $container->set(ExceptionHandler::class, static fn(): ExceptionHandler => new ExceptionHandler());
         $container->set(Router::class, static fn(): Router => new Router(), false);
         $container->set(Database::class, static fn(self $c): Database => new Database($c->get(Config::class)));
@@ -133,6 +138,12 @@ final class Container
         $container->set(WalletRepositoryInterface::class, static fn(self $c): PdoWalletRepository => new PdoWalletRepository($c->get(PDO::class)));
         $container->set(UserRepositoryInterface::class, static fn(self $c): PdoUserRepository => new PdoUserRepository($c->get(PDO::class), $c->get(TransactionManager::class)));
         $container->set(PasswordResetTokenRepository::class, static fn(self $c): PasswordResetTokenRepository => new PasswordResetTokenRepository($c->get(PDO::class)));
+
+        // Middlewares y guardas
+        $container->set(CsrfMiddleware::class, static fn(self $c): CsrfMiddleware => new CsrfMiddleware($c->get(SessionInterface::class)));
+        $container->set(SessionGuard::class, static fn(self $c): SessionGuard => new SessionGuard($c->get(UserRepositoryInterface::class), $c->get(SessionInterface::class)));
+        $container->set(AuthMiddleware::class, static fn(self $c): AuthMiddleware => new AuthMiddleware($c->get(SessionGuard::class)));
+        $container->set(AdminMiddleware::class, static fn(self $c): AdminMiddleware => new AdminMiddleware($c->get(SessionGuard::class)));
         $container->set(FeedbackRepository::class, static fn(self $c): FeedbackRepository => new FeedbackRepository($c->get(PDO::class)));
         $container->set(ReportRepository::class, static fn(self $c): ReportRepository => new ReportRepository($c->get(PDO::class)));
 
@@ -143,7 +154,9 @@ final class Container
             $c->get(UserRepositoryInterface::class),
             $c->get(PasswordHasherInterface::class),
             $c->get(SessionInterface::class),
-            $c->get(MailerInterface::class)
+            $c->get(MailerInterface::class),
+            $c->get(SessionGuard::class),
+            $c->get(RateLimiter::class)
         ));
         $container->set(PasswordResetService::class, static fn(self $c): PasswordResetService => new PasswordResetService(
             $c->get(UserRepositoryInterface::class),
@@ -151,7 +164,8 @@ final class Container
             $c->get(PasswordHasherInterface::class),
             $c->get(MailerInterface::class),
             $c->get(TransactionManager::class),
-            $c->get(Config::class)
+            $c->get(Config::class),
+            $c->get(RateLimiter::class)
         ));
         $container->set(ProfileService::class, static fn(self $c): ProfileService => new ProfileService(
             $c->get(UserRepositoryInterface::class),
@@ -193,7 +207,7 @@ final class Container
         ));
 
         // Controladores
-        $container->set(AuthController::class, static fn(self $c): AuthController => new AuthController($c->get(AuthService::class), $c->get(PasswordResetService::class)));
+        $container->set(AuthController::class, static fn(self $c): AuthController => new AuthController($c->get(AuthService::class), $c->get(PasswordResetService::class), $c->get(CsrfMiddleware::class)));
         $container->set(ProfileController::class, static fn(self $c): ProfileController => new ProfileController($c->get(AuthService::class), $c->get(ProfileService::class)));
         $container->set(UserAdminController::class, static fn(self $c): UserAdminController => new UserAdminController($c->get(AuthService::class), $c->get(UserAdminService::class)));
         $container->set(CatalogController::class, static fn(self $c): CatalogController => new CatalogController($c->get(ProductRepositoryInterface::class), $c->get(CategoryRepositoryInterface::class)));

@@ -16,19 +16,22 @@ final class Request
     private array $body;
     private array $files;
     private array $jsonBody;
+    private array $headers;
 
     public function __construct(
         string $method = 'GET',
         array $query = [],
         array $body = [],
         array $files = [],
-        array $jsonBody = []
+        array $jsonBody = [],
+        array $headers = []
     ) {
         $this->method   = strtoupper($method ?: 'GET');
         $this->query    = $query;
         $this->body     = $body;
         $this->files    = $files;
         $this->jsonBody = $jsonBody;
+        $this->headers  = array_change_key_case($headers, CASE_LOWER);
     }
 
     public static function fromGlobals(): self
@@ -37,12 +40,21 @@ final class Request
         $decoded = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
         $jsonBody = is_array($decoded) ? $decoded : [];
 
+        $headers = [];
+        foreach ($_SERVER as $key => $value) {
+            if (str_starts_with($key, 'HTTP_')) {
+                $name = str_replace('_', '-', strtolower(substr($key, 5)));
+                $headers[$name] = (string) $value;
+            }
+        }
+
         $instance = new self(
             (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'),
             $_GET,
             $_POST,
             $_FILES,
-            $jsonBody
+            $jsonBody,
+            $headers
         );
         self::$current = $instance;
         return $instance;
@@ -70,6 +82,16 @@ final class Request
     {
         $val = $this->body['action'] ?? $this->query['action'] ?? '';
         return trim((string) $val);
+    }
+
+    public function header(string $name, ?string $default = null): ?string
+    {
+        return $this->headers[strtolower($name)] ?? $default;
+    }
+
+    public function ip(): string
+    {
+        return (string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
     }
 
     public function query(?string $key = null, mixed $default = null): mixed
@@ -155,5 +177,15 @@ final class Request
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_regenerate_id(true);
         }
+    }
+
+    public function sessionGet(string $key, mixed $default = null): mixed
+    {
+        return $_SESSION[$key] ?? $default;
+    }
+
+    public function sessionSet(string $key, mixed $value): void
+    {
+        $_SESSION[$key] = $value;
     }
 }
