@@ -64,9 +64,7 @@ return static function (Router $router, Container $container, Request $request):
     ], ['GET']);
 
     $router->registerMany([
-        // Sesión y recuperación
-        'solicitar_recuperacion'   => static fn() => $container->get(AuthController::class)->solicitarRecuperacion($input),
-        'restablecer_password'     => static fn() => $container->get(AuthController::class)->restablecerPassword($input),
+        // Sesión y recuperación (flujo único)
         'logout'                   => static fn() => $container->get(AuthController::class)->logout(),
         'forgot_password'          => static fn() => $container->get(AuthController::class)->forgotPassword($input),
         'reset_password'           => static fn() => $container->get(AuthController::class)->resetPassword($input),

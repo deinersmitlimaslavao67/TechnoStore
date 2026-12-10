@@ -6,14 +6,17 @@ namespace App\Controllers;
 
 use App\Core\Response;
 use App\Services\AuthService;
+use App\Services\PasswordResetService;
 
 /**
- * Controlador de autenticación, sesión y recuperación de contraseña.
+ * Controlador de autenticación, sesión y recuperación única de contraseña.
  */
 class AuthController
 {
-    public function __construct(private AuthService $auth)
-    {
+    public function __construct(
+        private AuthService $auth,
+        private PasswordResetService $passwordResets
+    ) {
     }
 
     private function param(array $params, string $key, string $default = ''): string
@@ -60,32 +63,17 @@ class AuthController
 
     public function forgotPassword(array $params = []): void
     {
-        $this->auth->forgotPassword($this->param($params, 'correo'));
+        $this->passwordResets->requestReset($this->param($params, 'correo'));
         Response::json(['message' => 'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.']);
     }
 
     public function resetPassword(array $params = []): void
     {
-        $this->auth->resetPassword(
+        $this->passwordResets->resetPassword(
             $this->param($params, 'token'),
             $this->param($params, 'password'),
             $this->param($params, 'password_confirmacion')
         );
         Response::json(['message' => 'Tu contraseña fue actualizada. Ya puedes iniciar sesión.']);
-    }
-
-    public function solicitarRecuperacion(array $params = []): void
-    {
-        $this->auth->requestRecovery($this->param($params, 'correo'));
-        Response::json(['message' => 'Si el correo está registrado y el servicio de correo está disponible, recibirás instrucciones para restablecer tu contraseña.']);
-    }
-
-    public function restablecerPassword(array $params = []): void
-    {
-        $this->auth->completeRecovery(
-            $this->param($params, 'token'),
-            $this->param($params, 'password')
-        );
-        Response::json(['message' => 'Tu contraseña fue restablecida. Ya puedes iniciar sesión.']);
     }
 }

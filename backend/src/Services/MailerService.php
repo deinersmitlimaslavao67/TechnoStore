@@ -13,7 +13,7 @@ use Throwable;
 /**
  * Servicio instanciable de envío de correos electrónicos (pedidos y recuperación de contraseña).
  */
-class MailerService
+class MailerService implements MailerInterface
 {
     private Config $config;
 

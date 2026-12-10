@@ -1,2 +1,2 @@
 <?php
-require __DIR__ . '/fronted/reset-password.php';
+require __DIR__ . '/frontend/reset-password.php';
