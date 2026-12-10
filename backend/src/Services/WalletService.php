@@ -15,7 +15,7 @@ use LogicException;
 /**
  * Servicio instanciable de billetera digital: recargas, pagos, reembolsos, movimientos y comprobantes.
  */
-class WalletService
+class WalletService implements WalletServiceInterface
 {
     public const RECARGA_MAX        = 10000000.0;
     public const TOPE_DIARIO_DEFAULT = 20000000.0;

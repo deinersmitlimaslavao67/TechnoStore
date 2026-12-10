@@ -5,9 +5,8 @@ namespace App\Controllers;
 use App\Core\Response;
 use App\Domain\Enum\Role;
 use App\Services\AuthService;
+use App\Services\CheckoutRequest;
 use App\Services\OrderService;
-use InvalidArgumentException;
-use RuntimeException;
 
 /**
  * Controlador de pedidos de clientes y administración de pedidos.
@@ -39,8 +38,9 @@ class OrderController
     public function confirm(array $input): void
     {
         $user = $this->auth->needAuth();
+        $request = CheckoutRequest::fromArray($input);
 
-        $result = $this->orderService->confirmOrder((int) $user['id_usuario'], $input);
+        $result = $this->orderService->confirmOrder((int) $user['id_usuario'], $request);
         Response::json($result);
     }
 
