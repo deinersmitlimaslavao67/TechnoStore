@@ -29,13 +29,16 @@ use App\Repository\Contract\CategoryRepositoryInterface;
 use App\Repository\Contract\OrderRepositoryInterface;
 use App\Repository\Contract\ProductRepositoryInterface;
 use App\Repository\Contract\StoreSettingsRepositoryInterface;
+use App\Repository\Contract\UserRepositoryInterface;
 use App\Repository\Contract\WalletRepositoryInterface;
 use App\Repository\Pdo\FeedbackRepository;
+use App\Repository\Pdo\PasswordResetTokenRepository;
 use App\Repository\Pdo\PdoCartRepository;
 use App\Repository\Pdo\PdoCategoryRepository;
 use App\Repository\Pdo\PdoOrderRepository;
 use App\Repository\Pdo\PdoProductRepository;
 use App\Repository\Pdo\PdoStoreSettingsRepository;
+use App\Repository\Pdo\PdoUserRepository;
 use App\Repository\Pdo\PdoWalletRepository;
 use App\Repository\Pdo\ReportRepository;
 use App\Repository\Pdo\TransactionManager;
@@ -120,12 +123,20 @@ final class Container
         $container->set(CartRepositoryInterface::class, static fn(self $c): PdoCartRepository => new PdoCartRepository($c->get(PDO::class)));
         $container->set(OrderRepositoryInterface::class, static fn(self $c): PdoOrderRepository => new PdoOrderRepository($c->get(PDO::class)));
         $container->set(WalletRepositoryInterface::class, static fn(self $c): PdoWalletRepository => new PdoWalletRepository($c->get(PDO::class)));
+        $container->set(UserRepositoryInterface::class, static fn(self $c): PdoUserRepository => new PdoUserRepository($c->get(PDO::class), $c->get(TransactionManager::class)));
+        $container->set(PasswordResetTokenRepository::class, static fn(self $c): PasswordResetTokenRepository => new PasswordResetTokenRepository($c->get(PDO::class)));
         $container->set(FeedbackRepository::class, static fn(self $c): FeedbackRepository => new FeedbackRepository($c->get(PDO::class)));
         $container->set(ReportRepository::class, static fn(self $c): ReportRepository => new ReportRepository($c->get(PDO::class)));
 
         // Servicios
         $container->set(MailerService::class, static fn(self $c): MailerService => new MailerService($c->get(PDO::class), $c->get(Config::class)));
-        $container->set(AuthService::class, static fn(self $c): AuthService => new AuthService($c->get(MailerService::class), $c->get(Config::class)));
+        $container->set(AuthService::class, static fn(self $c): AuthService => new AuthService(
+            $c->get(MailerService::class),
+            $c->get(UserRepositoryInterface::class),
+            $c->get(PasswordResetTokenRepository::class),
+            $c->get(TransactionManager::class),
+            $c->get(Config::class)
+        ));
         $container->set(WalletService::class, static fn(self $c): WalletService => new WalletService($c->get(WalletRepositoryInterface::class), $c->get(TransactionManager::class)));
         $container->set(OrderService::class, static fn(self $c): OrderService => new OrderService(
             $c->get(OrderRepositoryInterface::class),
@@ -158,8 +169,8 @@ final class Container
 
         // Controladores
         $container->set(AuthController::class, static fn(self $c): AuthController => new AuthController($c->get(AuthService::class)));
-        $container->set(ProfileController::class, static fn(self $c): ProfileController => new ProfileController($c->get(AuthService::class)));
-        $container->set(UserAdminController::class, static fn(self $c): UserAdminController => new UserAdminController($c->get(AuthService::class), $c->get(ProfileController::class)));
+        $container->set(ProfileController::class, static fn(self $c): ProfileController => new ProfileController($c->get(AuthService::class), $c->get(UserRepositoryInterface::class)));
+        $container->set(UserAdminController::class, static fn(self $c): UserAdminController => new UserAdminController($c->get(AuthService::class), $c->get(ProfileController::class), $c->get(UserRepositoryInterface::class)));
         $container->set(CatalogController::class, static fn(self $c): CatalogController => new CatalogController($c->get(ProductRepositoryInterface::class), $c->get(CategoryRepositoryInterface::class)));
         $container->set(ProductAdminController::class, static fn(self $c): ProductAdminController => new ProductAdminController($c->get(ProductRepositoryInterface::class), $c->get(AuthService::class)));
         $container->set(CategoryAdminController::class, static fn(self $c): CategoryAdminController => new CategoryAdminController($c->get(CategoryRepositoryInterface::class), $c->get(AuthService::class)));

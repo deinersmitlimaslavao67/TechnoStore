@@ -7,7 +7,7 @@ namespace App\Controllers;
 use App\Core\Request;
 use App\Core\Response;
 use App\Domain\Exception\ValidationException;
-use App\Models\User;
+use App\Repository\Contract\UserRepositoryInterface;
 use App\Services\AuthService;
 
 /**
@@ -15,8 +15,10 @@ use App\Services\AuthService;
  */
 class ProfileController
 {
-    public function __construct(private AuthService $auth)
-    {
+    public function __construct(
+        private AuthService $auth,
+        private UserRepositoryInterface $users
+    ) {
     }
 
     private function param(array $params, string $key, string $default = ''): string
@@ -69,14 +71,15 @@ class ProfileController
     public function obtener(array $params = []): void
     {
         $u = $this->auth->needAuth();
-        Response::json(['data' => User::findProfileById((int) $u['id_usuario'])]);
+        $user = $this->users->findProfileById((int) $u['id_usuario']);
+        Response::json(['data' => $user?->toProfileArray()]);
     }
 
     public function actualizar(array $params = []): void
     {
         $u = $this->auth->needAuth();
         $data = $this->validateProfileData($params);
-        User::updateProfile((int) $u['id_usuario'], $data);
+        $this->users->updateProfile((int) $u['id_usuario'], $data);
         $request = Request::current();
         $request->updateUser([
             'nombre'   => $data['nombre'],
@@ -90,10 +93,10 @@ class ProfileController
         $u = $this->auth->needAuth();
         $actual = $this->param($params, 'password_actual');
         $nueva  = $this->param($params, 'password_nueva');
-        $hash   = User::getPasswordHashById((int) $u['id_usuario']);
+        $hash   = $this->users->getPasswordHashById((int) $u['id_usuario']);
 
         $okPw = $this->auth->verifyPassword($actual, $hash)
-            || (strpos($hash, '$2y$10$hashEjemplo') === 0 && $actual === '123456');
+            || (str_starts_with($hash, '$2y$10$hashEjemplo') && $actual === '123456');
         if (!$okPw) {
             throw new ValidationException('La contraseña actual no es correcta');
         }
@@ -101,7 +104,7 @@ class ProfileController
             throw new ValidationException('La nueva contraseña debe tener al menos 6 caracteres');
         }
 
-        User::updatePasswordHash((int) $u['id_usuario'], $this->auth->hashPassword($nueva));
+        $this->users->updatePasswordHash((int) $u['id_usuario'], $this->auth->hashPassword($nueva));
         Request::current()->regenerateSession();
         Response::json(['message' => 'Contraseña actualizada']);
     }
