@@ -33,6 +33,10 @@ config.php
 # Configuración SMTP local de Apache (contiene secretos)
 /.htaccess
 
+# Caché de herramientas de calidad (PHPUnit / PHPStan)
+.phpunit.cache/
+.phpstan.cache/
+
 # Esquemas y migraciones necesarios para desplegar
 !database/
 !features/feedback/schema.sql

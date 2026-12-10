@@ -1,4 +1,7 @@
 <?php
+
+declare(strict_types=1);
+
 /**
  * Autoloader PSR-4 para el namespace App\ -> backend/src/.
  * Si existe vendor/autoload.php de Composer, lo carga también.
