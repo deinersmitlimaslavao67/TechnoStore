@@ -108,9 +108,12 @@ class PdoProductRepository extends BaseRepository implements ProductRepositoryIn
         $this->execute('CALL sp_eliminar_producto(?)', [$id]);
     }
 
-    public function updateStock(string $productName, int $newStock): void
+    public function updateStock(int $productId, int $newStock): void
     {
-        $this->execute('CALL sp_actualizar_stock(?,?)', [trim($productName), $newStock]);
+        $this->execute(
+            'UPDATE producto SET stock = ? WHERE id_producto = ?',
+            [$newStock, $productId]
+        );
     }
 
     public function listDeleted(): array

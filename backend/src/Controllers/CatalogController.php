@@ -1,50 +1,49 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Controllers;
 
+use App\Core\Request;
 use App\Core\Response;
-use App\Domain\Exception\NotFoundException;
-use App\Repository\Contract\CategoryRepositoryInterface;
-use App\Repository\Contract\ProductRepositoryInterface;
+use App\Services\CategoryService;
+use App\Services\ProductService;
 
 class CatalogController
 {
     public function __construct(
-        private ProductRepositoryInterface $products,
-        private CategoryRepositoryInterface $categories
+        private ProductService $products,
+        private CategoryService $categories
     ) {
     }
 
-    public function listCatalog(): void
+    public function listCatalog(?Request $request = null): void
     {
         Response::json(['data' => $this->products->getCatalog()]);
     }
 
-    public function getCatalogView(): void
+    public function getCatalogView(?Request $request = null): void
     {
         Response::json(['data' => $this->products->getCatalogView()]);
     }
 
-    public function getFeatured(): void
+    public function getFeatured(?Request $request = null): void
     {
         Response::json(['data' => $this->products->getFeatured()]);
     }
 
-    public function searchProducts(string $query): void
+    public function searchProducts(Request $request): void
     {
-        Response::json(['data' => $this->products->search($query)]);
+        Response::json(['data' => $this->products->search($request->input('q'))]);
     }
 
-    public function getProductDetail(int $productId): void
+    public function getProductDetail(Request $request): void
     {
-        $product = $this->products->findPublicById($productId);
-        if (!$product) {
-            throw new NotFoundException('Este producto ya no está disponible');
-        }
+        $product = $this->products->getPublicDetail((int) $request->input('id_producto', '0'));
         Response::json(['data' => $product]);
     }
 
-    public function listCategories(): void
+    public function listCategories(?Request $request = null): void
     {
         Response::json(['data' => $this->categories->listActive()]);
     }

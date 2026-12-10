@@ -38,22 +38,11 @@ class Product
         ?int $id = null,
         bool $active = true
     ) {
-        $cleanName = trim($name);
         $cleanImg = $imageUrl !== null ? trim($imageUrl) : '';
-
-        if ($cleanName === '' || $stock < 0) {
-            throw new InvalidArgumentException('Revisa nombre, precio y stock', 400);
-        }
-        if ($cleanImg !== '' && !self::isSafeImageUrl($cleanImg)) {
-            throw new InvalidArgumentException(
-                'La imagen debe ser una ruta como img/foto.jpg o una URL http(s) sin espacios',
-                400
-            );
-        }
 
         $this->id = $id;
         $this->categoryId = $categoryId;
-        $this->name = $cleanName;
+        $this->name = trim($name);
         $this->brand = ($brand !== null && trim($brand) !== '') ? trim($brand) : null;
         $this->description = ($description !== null && trim($description) !== '') ? trim($description) : null;
         $this->specifications = ($specifications !== null && trim($specifications) !== '') ? trim($specifications) : null;
@@ -62,14 +51,6 @@ class Product
         $this->imageUrl = $cleanImg !== '' ? $cleanImg : null;
         $this->featured = $featured;
         $this->active = $active;
-    }
-
-    public static function isSafeImageUrl(string $url): bool
-    {
-        return mb_strlen($url) <= 255 && (
-            preg_match('#^https?://[^\s"\'()<>\\\\]+$#i', $url) === 1 ||
-            preg_match('#^(?!/)[A-Za-z0-9_\-./%]+$#', $url) === 1
-        );
     }
 
     public static function fromArray(array $row): self

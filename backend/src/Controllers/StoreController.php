@@ -1,38 +1,39 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Controllers;
 
+use App\Core\Request;
 use App\Core\Response;
-use App\Domain\Entity\StoreSettings;
-use App\Repository\Contract\StoreSettingsRepositoryInterface;
 use App\Services\AuthService;
-use InvalidArgumentException;
-use RuntimeException;
+use App\Services\StoreSettingsRequest;
+use App\Services\StoreSettingsService;
 
 class StoreController
 {
     public function __construct(
-        private StoreSettingsRepositoryInterface $store,
+        private StoreSettingsService $store,
         private AuthService $auth
     ) {
     }
 
-    public function getPublic(): void
+    public function getPublic(?Request $request = null): void
     {
         Response::json(['data' => $this->store->getPublic()]);
     }
 
-    public function getAdmin(): void
+    public function getAdmin(?Request $request = null): void
     {
         $this->auth->needAdmin();
         Response::json(['data' => $this->store->getAdmin()]);
     }
 
-    public function save(array $input): void
+    public function save(Request $request): void
     {
         $user = $this->auth->needAdmin();
-        $settings = StoreSettings::fromArray($input + ['id_usuario' => (int) $user['id_usuario']]);
-        $this->store->save($settings);
+        $settingsRequest = StoreSettingsRequest::fromArray($request->all());
+        $this->store->save((int) $user['id_usuario'], $settingsRequest);
         Response::json();
     }
 }

@@ -170,7 +170,7 @@ export class AdminPanel {
     $('#prodBody')?.addEventListener('change', e => {
       const input = e.target.closest('[data-action="save-stock"]');
       if (!input) return;
-      this.saveStock(input, input.dataset.name || '');
+      this.saveStock(input, Number(input.dataset.id));
     });
 
     $('#catBody')?.addEventListener('click', e => {
@@ -258,14 +258,14 @@ export class AdminPanel {
       <td><strong>${esc(p.nombre)}</strong><div style="color:var(--mut);font-size:.82rem">${esc(p.marca)}</div></td>
       <td>${esc(p.categoria)}</td>
       <td>${money(p.precio)}</td>
-      <td><input class="stock" type="number" min="0" value="${+p.stock}" aria-label="Stock de ${esc(p.nombre)}" data-action="save-stock" data-name="${esc(p.nombre)}"></td>
+      <td><input class="stock" type="number" min="0" value="${+p.stock}" aria-label="Stock de ${esc(p.nombre)}" data-action="save-stock" data-id="${+p.id_producto}"></td>
       <td>${+p.destacado ? '<span class="pill y">Destacado</span>' : ''} ${+p.stock <= 5 ? '<span class="pill low">Stock bajo</span>' : ''}</td>
       <td><div class="acts"><button type="button" class="btn ghost sm" data-action="edit-prod" data-id="${+p.id_producto}">Editar</button><button type="button" class="btn bad sm" data-action="ask-delete" data-type="producto" data-id="${+p.id_producto}" data-name="${esc(p.nombre)}">Eliminar</button></div></td>
     </tr>`).join('') : `<tr><td colspan="7" style="text-align:center;color:var(--mut);padding:2rem">${del ? 'No hay productos eliminados.' : 'No hay productos. Crea el primero con “Nuevo producto”.'}</td></tr>`;
   }
 
-  async saveStock(inp, nombre) {
-    const r = await this.#adminService.updateStock(nombre, inp.value);
+  async saveStock(inp, idProducto) {
+    const r = await this.#adminService.updateStock(idProducto, inp.value);
     if (r.success) {
       this.#toast.show('Stock actualizado');
       this.loadProducts();

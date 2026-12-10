@@ -1,65 +1,56 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Controllers;
 
+use App\Core\Request;
 use App\Core\Response;
-use App\Domain\Entity\Category;
-use App\Domain\Exception\NotFoundException;
-use App\Repository\Contract\CategoryRepositoryInterface;
 use App\Services\AuthService;
+use App\Services\CategoryRequest;
+use App\Services\CategoryService;
 
 class CategoryAdminController
 {
     public function __construct(
-        private CategoryRepositoryInterface $categories,
+        private CategoryService $categories,
         private AuthService $auth
     ) {
     }
 
-    public function create(array $input): void
+    public function create(Request $request): void
     {
         $this->auth->needAdmin();
-        $category = new Category(
-            (string) ($input['nombre'] ?? ''),
-            isset($input['descripcion']) ? (string) $input['descripcion'] : null
-        );
-        $this->categories->create($category);
+        $this->categories->create(CategoryRequest::fromArray($request->all()));
         Response::json();
     }
 
-    public function update(array $input): void
+    public function update(Request $request): void
     {
         $this->auth->needAdmin();
-        $id = (int) ($input['id_categoria'] ?? 0);
-        $category = new Category(
-            (string) ($input['nombre'] ?? ''),
-            isset($input['descripcion']) ? (string) $input['descripcion'] : null,
-            $id
-        );
-        $this->categories->update($id, $category);
+        $id = (int) $request->input('id_categoria', '0');
+        $this->categories->update($id, CategoryRequest::fromArray($request->all()));
         Response::json();
     }
 
-    public function delete(int $categoryId): void
+    public function delete(Request $request): void
     {
         $this->auth->needAdmin();
-        $this->categories->softDelete($categoryId);
+        $this->categories->delete((int) $request->input('id_categoria', '0'));
         Response::json();
     }
 
-    public function listDeleted(): void
+    public function listDeleted(?Request $request = null): void
     {
         $this->auth->needAdmin();
         Response::json(['data' => $this->categories->listDeleted()]);
     }
 
-    public function restore(int $categoryId): void
+    public function restore(Request $request): void
     {
         $this->auth->needAdmin();
-        if (!$this->categories->existsDeleted($categoryId)) {
-            throw new NotFoundException('Categoría no encontrada entre las eliminadas');
-        }
-        $this->categories->restore($categoryId);
+        $id = (int) $request->input('id_categoria', $request->input('id', '0'));
+        $this->categories->restore($id);
         Response::json();
     }
 }

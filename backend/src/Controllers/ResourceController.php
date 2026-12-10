@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\Request;
 use App\Core\Response;
 use App\Services\ResourcesService;
 
@@ -16,7 +17,7 @@ class ResourceController
     {
     }
 
-    public function listResources(): void
+    public function listResources(?Request $request = null): void
     {
         Response::sendHeaders([
             'Cache-Control'          => 'no-store',

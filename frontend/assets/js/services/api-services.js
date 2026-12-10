@@ -181,8 +181,8 @@ export class AdminService {
     return this.#api.post('eliminar_producto', { id_producto: id });
   }
 
-  updateStock(nombreProducto, nuevoStock) {
-    return this.#api.post('actualizar_stock', { nombre_producto: nombreProducto, nuevo_stock: nuevoStock });
+  updateStock(idProducto, nuevoStock) {
+    return this.#api.post('actualizar_stock', { id_producto: idProducto, nuevo_stock: nuevoStock });
   }
 
   saveCategory(isUpdate, data) {
