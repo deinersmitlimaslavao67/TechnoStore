@@ -15,6 +15,8 @@ interface WalletRepositoryInterface
 
     public function getBalanceForUpdate(int $userId): ?float;
 
+    public function getDailyRechargeTotal(int $userId): float;
+
     public function adjustBalance(int $userId, float $delta): void;
 
     public function insertTransaction(

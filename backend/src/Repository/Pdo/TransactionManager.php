@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Repository\Pdo;
 
+use App\Repository\Contract\TransactionManagerInterface;
 use PDO;
 use Throwable;
 
 /**
  * Gestor inyectable de transacciones PDO con soporte para transacciones anidadas vía savepoints.
  */
-class TransactionManager
+class TransactionManager implements TransactionManagerInterface
 {
     private int $depth = 0;
 
