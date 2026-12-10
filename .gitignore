@@ -34,6 +34,7 @@ config.php
 /.htaccess
 
 # Caché de herramientas de calidad (PHPUnit / PHPStan)
+tools/.cache/
 .phpunit.cache/
 .phpstan.cache/
 

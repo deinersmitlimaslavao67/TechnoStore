@@ -3,844 +3,844 @@ parameters:
 		-
 			message: "#^Method App\\\\Controllers\\\\AuthController\\:\\:forgotPassword\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/AuthController.php
+			path: ../backend/src/Controllers/AuthController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\AuthController\\:\\:login\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/AuthController.php
+			path: ../backend/src/Controllers/AuthController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\AuthController\\:\\:param\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/AuthController.php
+			path: ../backend/src/Controllers/AuthController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\AuthController\\:\\:registrar\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/AuthController.php
+			path: ../backend/src/Controllers/AuthController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\AuthController\\:\\:resetPassword\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/AuthController.php
+			path: ../backend/src/Controllers/AuthController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\CartController\\:\\:add\\(\\) has parameter \\$input with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/CartController.php
+			path: ../backend/src/Controllers/CartController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\CartController\\:\\:update\\(\\) has parameter \\$input with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/CartController.php
+			path: ../backend/src/Controllers/CartController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\FeedbackController\\:\\:requireAuthenticatedUser\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/FeedbackController.php
+			path: ../backend/src/Controllers/FeedbackController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\FeedbackController\\:\\:submit\\(\\) has parameter \\$input with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/FeedbackController.php
+			path: ../backend/src/Controllers/FeedbackController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\FeedbackController\\:\\:updateStatus\\(\\) has parameter \\$input with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/FeedbackController.php
+			path: ../backend/src/Controllers/FeedbackController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\OrderController\\:\\:cancel\\(\\) has parameter \\$input with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/OrderController.php
+			path: ../backend/src/Controllers/OrderController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\OrderController\\:\\:changeStatus\\(\\) has parameter \\$input with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/OrderController.php
+			path: ../backend/src/Controllers/OrderController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\OrderController\\:\\:confirm\\(\\) has parameter \\$input with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/OrderController.php
+			path: ../backend/src/Controllers/OrderController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\OrderController\\:\\:detail\\(\\) has parameter \\$input with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/OrderController.php
+			path: ../backend/src/Controllers/OrderController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\ProfileController\\:\\:actualizar\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/ProfileController.php
+			path: ../backend/src/Controllers/ProfileController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\ProfileController\\:\\:cambiarPassword\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/ProfileController.php
+			path: ../backend/src/Controllers/ProfileController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\ProfileController\\:\\:obtener\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/ProfileController.php
+			path: ../backend/src/Controllers/ProfileController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\ProfileController\\:\\:param\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/ProfileController.php
+			path: ../backend/src/Controllers/ProfileController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\ReportController\\:\\:download\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/ReportController.php
+			path: ../backend/src/Controllers/ReportController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\UserAdminController\\:\\:actualizar\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/UserAdminController.php
+			path: ../backend/src/Controllers/UserAdminController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\UserAdminController\\:\\:cambiarRol\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/UserAdminController.php
+			path: ../backend/src/Controllers/UserAdminController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\UserAdminController\\:\\:eliminar\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/UserAdminController.php
+			path: ../backend/src/Controllers/UserAdminController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\UserAdminController\\:\\:listarEliminados\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/UserAdminController.php
+			path: ../backend/src/Controllers/UserAdminController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\UserAdminController\\:\\:param\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/UserAdminController.php
+			path: ../backend/src/Controllers/UserAdminController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\WalletController\\:\\:comprobante\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/WalletController.php
+			path: ../backend/src/Controllers/WalletController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\WalletController\\:\\:param\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/WalletController.php
+			path: ../backend/src/Controllers/WalletController.php
 
 		-
 			message: "#^Method App\\\\Controllers\\\\WalletController\\:\\:recargar\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Controllers/WalletController.php
+			path: ../backend/src/Controllers/WalletController.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Config\\:\\:detectAppUrl\\(\\) has parameter \\$server with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Config.php
+			path: ../backend/src/Core/Config.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Config\\:\\:fromEnv\\(\\) has parameter \\$server with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Config.php
+			path: ../backend/src/Core/Config.php
 
 		-
 			message: "#^Method App\\\\Core\\\\NativeSession\\:\\:getUser\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/NativeSession.php
+			path: ../backend/src/Core/NativeSession.php
 
 		-
 			message: "#^Method App\\\\Core\\\\NativeSession\\:\\:setUser\\(\\) has parameter \\$user with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/NativeSession.php
+			path: ../backend/src/Core/NativeSession.php
 
 		-
 			message: "#^Method App\\\\Core\\\\NativeSession\\:\\:updateUser\\(\\) has parameter \\$fields with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/NativeSession.php
+			path: ../backend/src/Core/NativeSession.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Request\\:\\:__construct\\(\\) has parameter \\$body with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Request.php
+			path: ../backend/src/Core/Request.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Request\\:\\:__construct\\(\\) has parameter \\$files with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Request.php
+			path: ../backend/src/Core/Request.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Request\\:\\:__construct\\(\\) has parameter \\$headers with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Request.php
+			path: ../backend/src/Core/Request.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Request\\:\\:__construct\\(\\) has parameter \\$jsonBody with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Request.php
+			path: ../backend/src/Core/Request.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Request\\:\\:__construct\\(\\) has parameter \\$query with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Request.php
+			path: ../backend/src/Core/Request.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Request\\:\\:all\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Request.php
+			path: ../backend/src/Core/Request.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Request\\:\\:file\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Request.php
+			path: ../backend/src/Core/Request.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Request\\:\\:files\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Request.php
+			path: ../backend/src/Core/Request.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Request\\:\\:setUser\\(\\) has parameter \\$user with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Request.php
+			path: ../backend/src/Core/Request.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Request\\:\\:updateUser\\(\\) has parameter \\$fields with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Request.php
+			path: ../backend/src/Core/Request.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Request\\:\\:user\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Request.php
+			path: ../backend/src/Core/Request.php
 
 		-
 			message: "#^Property App\\\\Core\\\\Request\\:\\:\\$body type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Request.php
+			path: ../backend/src/Core/Request.php
 
 		-
 			message: "#^Property App\\\\Core\\\\Request\\:\\:\\$files type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Request.php
+			path: ../backend/src/Core/Request.php
 
 		-
 			message: "#^Property App\\\\Core\\\\Request\\:\\:\\$headers type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Request.php
+			path: ../backend/src/Core/Request.php
 
 		-
 			message: "#^Property App\\\\Core\\\\Request\\:\\:\\$jsonBody type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Request.php
+			path: ../backend/src/Core/Request.php
 
 		-
 			message: "#^Property App\\\\Core\\\\Request\\:\\:\\$query type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Request.php
+			path: ../backend/src/Core/Request.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Response\\:\\:binary\\(\\) has parameter \\$headers with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Response.php
+			path: ../backend/src/Core/Response.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Response\\:\\:json\\(\\) has parameter \\$data with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Response.php
+			path: ../backend/src/Core/Response.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Response\\:\\:jsonRaw\\(\\) has parameter \\$data with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Response.php
+			path: ../backend/src/Core/Response.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Response\\:\\:jsonRaw\\(\\) has parameter \\$headers with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Response.php
+			path: ../backend/src/Core/Response.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Response\\:\\:sendHeaders\\(\\) has parameter \\$headers with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Response.php
+			path: ../backend/src/Core/Response.php
 
 		-
 			message: "#^Method App\\\\Core\\\\Router\\:\\:dispatch\\(\\) has parameter \\$requestOrParams with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/Router.php
+			path: ../backend/src/Core/Router.php
 
 		-
 			message: "#^Method App\\\\Core\\\\SessionInterface\\:\\:getUser\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/SessionInterface.php
+			path: ../backend/src/Core/SessionInterface.php
 
 		-
 			message: "#^Method App\\\\Core\\\\SessionInterface\\:\\:setUser\\(\\) has parameter \\$user with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/SessionInterface.php
+			path: ../backend/src/Core/SessionInterface.php
 
 		-
 			message: "#^Method App\\\\Core\\\\SessionInterface\\:\\:updateUser\\(\\) has parameter \\$fields with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Core/SessionInterface.php
+			path: ../backend/src/Core/SessionInterface.php
 
 		-
 			message: "#^Method App\\\\Domain\\\\Entity\\\\Category\\:\\:fromArray\\(\\) has parameter \\$row with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Domain/Entity/Category.php
+			path: ../backend/src/Domain/Entity/Category.php
 
 		-
 			message: "#^Method App\\\\Domain\\\\Entity\\\\Order\\:\\:fromArray\\(\\) has parameter \\$itemRows with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Domain/Entity/Order.php
+			path: ../backend/src/Domain/Entity/Order.php
 
 		-
 			message: "#^Method App\\\\Domain\\\\Entity\\\\Order\\:\\:fromArray\\(\\) has parameter \\$row with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Domain/Entity/Order.php
+			path: ../backend/src/Domain/Entity/Order.php
 
 		-
 			message: "#^Method App\\\\Domain\\\\Entity\\\\OrderItem\\:\\:fromArray\\(\\) has parameter \\$row with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Domain/Entity/OrderItem.php
+			path: ../backend/src/Domain/Entity/OrderItem.php
 
 		-
 			message: "#^Method App\\\\Domain\\\\Entity\\\\Product\\:\\:fromArray\\(\\) has parameter \\$row with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Domain/Entity/Product.php
+			path: ../backend/src/Domain/Entity/Product.php
 
 		-
 			message: "#^Method App\\\\Domain\\\\Entity\\\\StoreSettings\\:\\:fromArray\\(\\) has parameter \\$row with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Domain/Entity/StoreSettings.php
+			path: ../backend/src/Domain/Entity/StoreSettings.php
 
 		-
 			message: "#^Method App\\\\Domain\\\\Entity\\\\User\\:\\:toDeletedArray\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Domain/Entity/User.php
+			path: ../backend/src/Domain/Entity/User.php
 
 		-
 			message: "#^Method App\\\\Domain\\\\Entity\\\\User\\:\\:toProfileArray\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Domain/Entity/User.php
+			path: ../backend/src/Domain/Entity/User.php
 
 		-
 			message: "#^Method App\\\\Domain\\\\Entity\\\\User\\:\\:toSessionArray\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Domain/Entity/User.php
+			path: ../backend/src/Domain/Entity/User.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\CartRepositoryInterface\\:\\:getItems\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/CartRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/CartRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\CategoryRepositoryInterface\\:\\:listActive\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/CategoryRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/CategoryRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\CategoryRepositoryInterface\\:\\:listDeleted\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/CategoryRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/CategoryRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\OrderRepositoryInterface\\:\\:findForUpdate\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/OrderRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/OrderRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\OrderRepositoryInterface\\:\\:getDetailItems\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/OrderRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/OrderRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\OrderRepositoryInterface\\:\\:getItemsForUpdate\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/OrderRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/OrderRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\OrderRepositoryInterface\\:\\:listAllForAdmin\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/OrderRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/OrderRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\OrderRepositoryInterface\\:\\:listByUser\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/OrderRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/OrderRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\ProductRepositoryInterface\\:\\:findAdminById\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/ProductRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/ProductRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\ProductRepositoryInterface\\:\\:findDeletedCategoryStatus\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/ProductRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/ProductRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\ProductRepositoryInterface\\:\\:findPublicById\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/ProductRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/ProductRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\ProductRepositoryInterface\\:\\:getCatalog\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/ProductRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/ProductRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\ProductRepositoryInterface\\:\\:getCatalogView\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/ProductRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/ProductRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\ProductRepositoryInterface\\:\\:getFeatured\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/ProductRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/ProductRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\ProductRepositoryInterface\\:\\:listAdmin\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/ProductRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/ProductRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\ProductRepositoryInterface\\:\\:listDeleted\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/ProductRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/ProductRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\ProductRepositoryInterface\\:\\:search\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/ProductRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/ProductRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\StoreSettingsRepositoryInterface\\:\\:getAdmin\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/StoreSettingsRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/StoreSettingsRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\StoreSettingsRepositoryInterface\\:\\:getPublic\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/StoreSettingsRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/StoreSettingsRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\UserRepositoryInterface\\:\\:updateProfile\\(\\) has parameter \\$profileData with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/UserRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/UserRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\WalletRepositoryInterface\\:\\:findPaymentTransactionForOrder\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/WalletRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/WalletRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\WalletRepositoryInterface\\:\\:findReceiptByOrder\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/WalletRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/WalletRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\WalletRepositoryInterface\\:\\:getOrderItemsForReceipt\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/WalletRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/WalletRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Contract\\\\WalletRepositoryInterface\\:\\:listMovementsByUser\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Contract/WalletRepositoryInterface.php
+			path: ../backend/src/Repository/Contract/WalletRepositoryInterface.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\BaseRepository\\:\\:execute\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/BaseRepository.php
+			path: ../backend/src/Repository/Pdo/BaseRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\BaseRepository\\:\\:fetchAll\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/BaseRepository.php
+			path: ../backend/src/Repository/Pdo/BaseRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\BaseRepository\\:\\:fetchOne\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/BaseRepository.php
+			path: ../backend/src/Repository/Pdo/BaseRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoCartRepository\\:\\:getItems\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoCartRepository.php
+			path: ../backend/src/Repository/Pdo/PdoCartRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoCategoryRepository\\:\\:listActive\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoCategoryRepository.php
+			path: ../backend/src/Repository/Pdo/PdoCategoryRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoCategoryRepository\\:\\:listDeleted\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoCategoryRepository.php
+			path: ../backend/src/Repository/Pdo/PdoCategoryRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoOrderRepository\\:\\:findForUpdate\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoOrderRepository.php
+			path: ../backend/src/Repository/Pdo/PdoOrderRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoOrderRepository\\:\\:getDetailItems\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoOrderRepository.php
+			path: ../backend/src/Repository/Pdo/PdoOrderRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoOrderRepository\\:\\:getItemsForUpdate\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoOrderRepository.php
+			path: ../backend/src/Repository/Pdo/PdoOrderRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoOrderRepository\\:\\:listAllForAdmin\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoOrderRepository.php
+			path: ../backend/src/Repository/Pdo/PdoOrderRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoOrderRepository\\:\\:listByUser\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoOrderRepository.php
+			path: ../backend/src/Repository/Pdo/PdoOrderRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoProductRepository\\:\\:findAdminById\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoProductRepository.php
+			path: ../backend/src/Repository/Pdo/PdoProductRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoProductRepository\\:\\:findDeletedCategoryStatus\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoProductRepository.php
+			path: ../backend/src/Repository/Pdo/PdoProductRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoProductRepository\\:\\:findPublicById\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoProductRepository.php
+			path: ../backend/src/Repository/Pdo/PdoProductRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoProductRepository\\:\\:getCatalog\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoProductRepository.php
+			path: ../backend/src/Repository/Pdo/PdoProductRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoProductRepository\\:\\:getCatalogView\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoProductRepository.php
+			path: ../backend/src/Repository/Pdo/PdoProductRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoProductRepository\\:\\:getFeatured\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoProductRepository.php
+			path: ../backend/src/Repository/Pdo/PdoProductRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoProductRepository\\:\\:listAdmin\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoProductRepository.php
+			path: ../backend/src/Repository/Pdo/PdoProductRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoProductRepository\\:\\:listDeleted\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoProductRepository.php
+			path: ../backend/src/Repository/Pdo/PdoProductRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoProductRepository\\:\\:search\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoProductRepository.php
+			path: ../backend/src/Repository/Pdo/PdoProductRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoStoreSettingsRepository\\:\\:getAdmin\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoStoreSettingsRepository.php
+			path: ../backend/src/Repository/Pdo/PdoStoreSettingsRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoStoreSettingsRepository\\:\\:getPublic\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoStoreSettingsRepository.php
+			path: ../backend/src/Repository/Pdo/PdoStoreSettingsRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoUserRepository\\:\\:hydrate\\(\\) has parameter \\$row with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoUserRepository.php
+			path: ../backend/src/Repository/Pdo/PdoUserRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoUserRepository\\:\\:updateProfile\\(\\) has parameter \\$profileData with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoUserRepository.php
+			path: ../backend/src/Repository/Pdo/PdoUserRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoWalletRepository\\:\\:findPaymentTransactionForOrder\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoWalletRepository.php
+			path: ../backend/src/Repository/Pdo/PdoWalletRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoWalletRepository\\:\\:findReceiptByOrder\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoWalletRepository.php
+			path: ../backend/src/Repository/Pdo/PdoWalletRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoWalletRepository\\:\\:getOrderItemsForReceipt\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoWalletRepository.php
+			path: ../backend/src/Repository/Pdo/PdoWalletRepository.php
 
 		-
 			message: "#^Method App\\\\Repository\\\\Pdo\\\\PdoWalletRepository\\:\\:listMovementsByUser\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Repository/Pdo/PdoWalletRepository.php
+			path: ../backend/src/Repository/Pdo/PdoWalletRepository.php
 
 		-
 			message: "#^Method App\\\\Services\\\\AuthService\\:\\:currentUser\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/AuthService.php
+			path: ../backend/src/Services/AuthService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\AuthService\\:\\:login\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/AuthService.php
+			path: ../backend/src/Services/AuthService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\AuthService\\:\\:needAdmin\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/AuthService.php
+			path: ../backend/src/Services/AuthService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\AuthService\\:\\:needAuth\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/AuthService.php
+			path: ../backend/src/Services/AuthService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\AuthService\\:\\:register\\(\\) has parameter \\$data with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/AuthService.php
+			path: ../backend/src/Services/AuthService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\AuthService\\:\\:register\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/AuthService.php
+			path: ../backend/src/Services/AuthService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\AuthService\\:\\:setSessionUser\\(\\) has parameter \\$user with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/AuthService.php
+			path: ../backend/src/Services/AuthService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\AuthService\\:\\:setSessionUser\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/AuthService.php
+			path: ../backend/src/Services/AuthService.php
 
 		-
 			message: "#^Property App\\\\Services\\\\AuthService\\:\\:\\$mailer is never read, only written\\.$#"
 			count: 1
-			path: backend/src/Services/AuthService.php
+			path: ../backend/src/Services/AuthService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\CartService\\:\\:getCart\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/CartService.php
+			path: ../backend/src/Services/CartService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\CategoryRequest\\:\\:fromArray\\(\\) has parameter \\$input with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/CategoryRequest.php
+			path: ../backend/src/Services/CategoryRequest.php
 
 		-
 			message: "#^Method App\\\\Services\\\\CategoryService\\:\\:listActive\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/CategoryService.php
+			path: ../backend/src/Services/CategoryService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\CheckoutRequest\\:\\:fromArray\\(\\) has parameter \\$input with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/CheckoutRequest.php
+			path: ../backend/src/Services/CheckoutRequest.php
 
 		-
 			message: "#^Method App\\\\Services\\\\FeedbackService\\:\\:listAll\\(\\) has parameter \\$user with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/FeedbackService.php
+			path: ../backend/src/Services/FeedbackService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\FeedbackService\\:\\:submit\\(\\) has parameter \\$input with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/FeedbackService.php
+			path: ../backend/src/Services/FeedbackService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\FeedbackService\\:\\:submit\\(\\) has parameter \\$user with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/FeedbackService.php
+			path: ../backend/src/Services/FeedbackService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\FeedbackService\\:\\:updateStatus\\(\\) has parameter \\$input with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/FeedbackService.php
+			path: ../backend/src/Services/FeedbackService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\FeedbackService\\:\\:updateStatus\\(\\) has parameter \\$user with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/FeedbackService.php
+			path: ../backend/src/Services/FeedbackService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\ImageStorageInterface\\:\\:store\\(\\) has parameter \\$file with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/ImageStorageInterface.php
+			path: ../backend/src/Services/ImageStorageInterface.php
 
 		-
 			message: "#^Method App\\\\Services\\\\LocalImageStorage\\:\\:store\\(\\) has parameter \\$file with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/LocalImageStorage.php
+			path: ../backend/src/Services/LocalImageStorage.php
 
 		-
 			message: "#^Method App\\\\Services\\\\MailerService\\:\\:fetchRows\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/MailerService.php
+			path: ../backend/src/Services/MailerService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\NominatimGeoProvider\\:\\:fetchJson\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/NominatimGeoProvider.php
+			path: ../backend/src/Services/NominatimGeoProvider.php
 
 		-
 			message: "#^Method App\\\\Services\\\\NominatimGeoProvider\\:\\:getCached\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/NominatimGeoProvider.php
+			path: ../backend/src/Services/NominatimGeoProvider.php
 
 		-
 			message: "#^Method App\\\\Services\\\\NominatimGeoProvider\\:\\:putCached\\(\\) has parameter \\$data with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/NominatimGeoProvider.php
+			path: ../backend/src/Services/NominatimGeoProvider.php
 
 		-
 			message: "#^Property App\\\\Services\\\\NominatimGeoProvider\\:\\:\\$memoryCache type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/NominatimGeoProvider.php
+			path: ../backend/src/Services/NominatimGeoProvider.php
 
 		-
 			message: "#^Method App\\\\Services\\\\OrderService\\:\\:confirmOrder\\(\\) has parameter \\$input with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/OrderService.php
+			path: ../backend/src/Services/OrderService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\OrderService\\:\\:confirmOrder\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/OrderService.php
+			path: ../backend/src/Services/OrderService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\OrderService\\:\\:getAdminOrders\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/OrderService.php
+			path: ../backend/src/Services/OrderService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\OrderService\\:\\:getOrderDetail\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/OrderService.php
+			path: ../backend/src/Services/OrderService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\OrderService\\:\\:getUserOrders\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/OrderService.php
+			path: ../backend/src/Services/OrderService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\ProductRequest\\:\\:fromArray\\(\\) has parameter \\$input with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/ProductRequest.php
+			path: ../backend/src/Services/ProductRequest.php
 
 		-
 			message: "#^Method App\\\\Services\\\\ProductService\\:\\:getAdminProduct\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/ProductService.php
+			path: ../backend/src/Services/ProductService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\ProductService\\:\\:getCatalog\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/ProductService.php
+			path: ../backend/src/Services/ProductService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\ProductService\\:\\:getCatalogView\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/ProductService.php
+			path: ../backend/src/Services/ProductService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\ProductService\\:\\:getFeatured\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/ProductService.php
+			path: ../backend/src/Services/ProductService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\ProductService\\:\\:getPublicDetail\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/ProductService.php
+			path: ../backend/src/Services/ProductService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\ProductService\\:\\:listAdmin\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/ProductService.php
+			path: ../backend/src/Services/ProductService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\ProductService\\:\\:search\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/ProductService.php
+			path: ../backend/src/Services/ProductService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\ProfileRequest\\:\\:fromArray\\(\\) has parameter \\$params with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/ProfileRequest.php
+			path: ../backend/src/Services/ProfileRequest.php
 
 		-
 			message: "#^Method App\\\\Services\\\\ProfileRequest\\:\\:toArray\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/ProfileRequest.php
+			path: ../backend/src/Services/ProfileRequest.php
 
 		-
 			message: "#^Method App\\\\Services\\\\ProfileService\\:\\:getProfile\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/ProfileService.php
+			path: ../backend/src/Services/ProfileService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\ProfileService\\:\\:updateProfile\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/ProfileService.php
+			path: ../backend/src/Services/ProfileService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\StoreSettingsRequest\\:\\:fromArray\\(\\) has parameter \\$input with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/StoreSettingsRequest.php
+			path: ../backend/src/Services/StoreSettingsRequest.php
 
 		-
 			message: "#^Method App\\\\Services\\\\StoreSettingsService\\:\\:getAdmin\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/StoreSettingsService.php
+			path: ../backend/src/Services/StoreSettingsService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\StoreSettingsService\\:\\:getPublic\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/StoreSettingsService.php
+			path: ../backend/src/Services/StoreSettingsService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\WalletService\\:\\:getComprobante\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/WalletService.php
+			path: ../backend/src/Services/WalletService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\WalletService\\:\\:getMovimientos\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/WalletService.php
+			path: ../backend/src/Services/WalletService.php
 
 		-
 			message: "#^Method App\\\\Services\\\\WalletServiceInterface\\:\\:getComprobante\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/WalletServiceInterface.php
+			path: ../backend/src/Services/WalletServiceInterface.php
 
 		-
 			message: "#^Method App\\\\Services\\\\WalletServiceInterface\\:\\:getMovimientos\\(\\) return type has no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/WalletServiceInterface.php
+			path: ../backend/src/Services/WalletServiceInterface.php
 
 		-
 			message: "#^Method App\\\\Services\\\\XlsxExporter\\:\\:buildSheetXml\\(\\) has parameter \\$sheet with no value type specified in iterable type array\\.$#"
 			count: 1
-			path: backend/src/Services/XlsxExporter.php
+			path: ../backend/src/Services/XlsxExporter.php
 
 		-
 			message: "#^Property App\\\\Services\\\\XlsxExporter\\:\\:\\$sheets type has no value type specified in iterable type array\\.$#"
 			count: 2
-			path: backend/src/Services/XlsxExporter.php
+			path: ../backend/src/Services/XlsxExporter.php

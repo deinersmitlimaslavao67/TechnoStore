@@ -1,10 +1,10 @@
 
 <p align="center">
-  <img src="banner/banner.png" alt="TechnoStore Banner" width="100%">
+  <img src="frontend/assets/img/banner/banner.png" alt="TechnoStore Banner" width="100%">
 </p>
 
 <p align="center">
-  <img src="logo/logo.png" alt="TechnoStore Logo" width="120">
+  <img src="frontend/assets/img/logo/logo.png" alt="TechnoStore Logo" width="120">
 </p>
 
 # TechnoStore 🚀
@@ -30,14 +30,14 @@
 
 ## 📂 Estructura del Repositorio
 
-El proyecto se organiza en tres carpetas principales. Los puntos de entrada `index.php` y `reset-password.php` se mantienen en la raíz para conservar las URL actuales de XAMPP.
+El proyecto mantiene una raíz limpia con únicamente `index.php` como punto de entrada público (junto a los manifiestos estándar de Composer/npm y `README.md`).
 
 * **`backend/`**: API REST en arquitectura POO (`backend/src/`), endpoints delgados (`api.php`, `routes.php`, `reporte.php`, `feedback.php`, `resources.php`, `health.php`), configuración y migraciones SQL (`backend/database/migrations/`).
-* **`frontend/`**: Interfaz web, hojas de estilo y JavaScript modular ES6 (`core/`, `services/`, `stores/`, `views/`).
+* **`frontend/`**: Interfaz web (`index.html`, `reset-password.php`), features y recursos estáticos en `frontend/assets/` (`css/`, `js/`, `img/logo/`, `img/banner/`).
 * **`bin/`**: Scripts CLI de mantenimiento (incluyendo el ejecutor de migraciones `bin/migrate.php`).
-* **`tests/`**: Pruebas automatizadas de backend (`tests/backend/`) y frontend (`tests/frontend/`).
+* **`tests/`**: Pruebas automatizadas de backend (`tests/backend/`, `tests/phpunit/`) y frontend (`tests/frontend/`).
+* **`tools/`**: Configuraciones de calidad y análisis estático (`phpunit.xml`, `phpstan.neon`, `phpstan-baseline.neon`, `eslint.config.js`).
 * **`docs/`**: Anexos, evaluaciones, documentos de calidad, ADR y video del proyecto. El SRS está en `docs/Anexos/SRS/` y el modelo entidad-relación en `docs/Anexos/MER/`.
-* **`logo/`** y **`banner/`**: Recursos públicos existentes que se mantienen en sus rutas para conservar las URL de imágenes ya guardadas en la base de datos.
 * **`vendor/`**: Dependencias externas gestionadas mediante Composer (incluyendo PHPMailer).
 
 ### Arquitectura POO (`backend/src/`, namespace `App\`)

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "vitest run",
-    "lint": "eslint frontend tests/frontend"
+    "lint": "eslint -c tools/eslint.config.js frontend tests/frontend"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

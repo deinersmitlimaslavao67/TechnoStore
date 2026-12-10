@@ -36,14 +36,14 @@ jobs:
           if [ -f tests/backend/run.php ]; then
             php tests/backend/run.php
           fi
-          if [ -f vendor/bin/phpunit ] && { [ -f phpunit.xml ] || [ -f phpunit.xml.dist ]; }; then
-            vendor/bin/phpunit
+          if [ -f vendor/bin/phpunit ] && [ -f tools/phpunit.xml ]; then
+            vendor/bin/phpunit -c tools/phpunit.xml
           fi
 
       - name: Run PHPStan static analysis (if configured)
         run: |
-          if [ -f vendor/bin/phpstan ] && { [ -f phpstan.neon ] || [ -f phpstan.neon.dist ]; }; then
-            vendor/bin/phpstan analyse --no-progress
+          if [ -f vendor/bin/phpstan ] && [ -f tools/phpstan.neon ]; then
+            vendor/bin/phpstan analyse -c tools/phpstan.neon --no-progress
           fi
 
   frontend:

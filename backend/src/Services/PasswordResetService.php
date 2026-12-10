@@ -51,7 +51,7 @@ class PasswordResetService
 
             $this->tokens->replaceToken($userId, $tokenHash);
 
-            $url = $this->config->appUrl . '/reset-password.php?token=' . rawurlencode($token);
+            $url = $this->config->appUrl . '/frontend/reset-password.php?token=' . rawurlencode($token);
             if (!$this->mailer->sendPasswordReset($correo, $cuenta->nombre, $url)) {
                 $this->tokens->deleteByHash($tokenHash);
             }

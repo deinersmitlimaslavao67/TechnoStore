@@ -50,16 +50,17 @@ class LocalImageStorage implements ImageStorageInterface
         }
 
         $root = $this->rootDir ?? dirname(__DIR__, 3);
-        $dir  = $root . DIRECTORY_SEPARATOR . $destination;
+        $relativeDir = 'frontend/assets/img/' . $destination;
+        $dir  = $root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativeDir);
         if (!is_dir($dir) && !@mkdir($dir, 0755, true)) {
-            throw new RuntimeException("No se pudo crear la carpeta $destination (revisa permisos)", 500);
+            throw new RuntimeException("No se pudo crear la carpeta $relativeDir (revisa permisos)", 500);
         }
 
         $fileName = bin2hex(random_bytes(8)) . '.' . $ext;
         if (!move_uploaded_file((string) $file['tmp_name'], $dir . DIRECTORY_SEPARATOR . $fileName)) {
-            throw new RuntimeException("No se pudo guardar la imagen (revisa permisos de $destination)", 500);
+            throw new RuntimeException("No se pudo guardar la imagen (revisa permisos de $relativeDir)", 500);
         }
 
-        return "$destination/$fileName";
+        return "$relativeDir/$fileName";
     }
 }

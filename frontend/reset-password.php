@@ -72,7 +72,7 @@ $tokenValido = preg_match('/\A[a-f0-9]{64}\z/', $token) === 1;
     <h1>Restablecer contraseña</h1>
     <?php if (!$tokenValido): ?>
         <p class="message">El enlace no es válido o está incompleto. Solicita uno nuevo desde la tienda.</p>
-        <a class="back" href="./">Volver a la tienda</a>
+        <a class="back" href="../">Volver a la tienda</a>
     <?php else: ?>
         <p class="intro">Crea una contraseña nueva para volver a acceder a tu cuenta.</p>
         <form id="resetForm" novalidate>
@@ -84,7 +84,7 @@ $tokenValido = preg_match('/\A[a-f0-9]{64}\z/', $token) === 1;
             <button type="submit">Guardar contraseña</button>
         </form>
         <p class="message" id="status" role="status" aria-live="polite"></p>
-        <a class="back" id="backLink" href="./" hidden>Volver a iniciar sesión</a>
+        <a class="back" id="backLink" href="../" hidden>Volver a iniciar sesión</a>
         <noscript><p class="message">Activa JavaScript para completar el cambio de contraseña.</p></noscript>
         <script>
             const form = document.querySelector('#resetForm');
@@ -106,7 +106,7 @@ $tokenValido = preg_match('/\A[a-f0-9]{64}\z/', $token) === 1;
                 button.disabled = true;
                 status.textContent = 'Actualizando contraseña…';
                 try {
-                    const csrfRes = await fetch('backend/endpoints/api.php?action=csrf_token', { credentials: 'same-origin' });
+                    const csrfRes = await fetch('../backend/endpoints/api.php?action=csrf_token', { credentials: 'same-origin' });
                     const csrfData = await csrfRes.json();
                     const data = new FormData();
                     data.append('action', 'reset_password');
@@ -114,7 +114,7 @@ $tokenValido = preg_match('/\A[a-f0-9]{64}\z/', $token) === 1;
                     data.append('password', password);
                     data.append('password_confirmacion', confirmation);
                     const headers = csrfData && csrfData.csrf_token ? { 'X-CSRF-Token': csrfData.csrf_token } : {};
-                    const response = await fetch('backend/endpoints/api.php', { method: 'POST', credentials: 'same-origin', headers, body: data });
+                    const response = await fetch('../backend/endpoints/api.php', { method: 'POST', credentials: 'same-origin', headers, body: data });
                     const result = await response.json();
                     if (!response.ok || !result.success) throw new Error(result.error || 'No se pudo actualizar la contraseña.');
                     form.hidden = true;
