@@ -6,11 +6,14 @@ namespace App\Services;
 
 use App\Core\Config;
 use App\Core\Request;
+use App\Domain\Entity\User;
 use App\Domain\Enum\Role;
 use App\Domain\Exception\DomainException;
 use App\Domain\Exception\ForbiddenException;
 use App\Domain\Exception\ValidationException;
-use App\Models\User;
+use App\Repository\Contract\UserRepositoryInterface;
+use App\Repository\Pdo\PasswordResetTokenRepository;
+use App\Repository\Pdo\TransactionManager;
 
 /**
  * Servicio instanciable de autenticación, manejo de sesión, hashes, roles y tokens de recuperación.
@@ -19,8 +22,13 @@ class AuthService
 {
     private Config $config;
 
-    public function __construct(private MailerService $mailer, ?Config $config = null)
-    {
+    public function __construct(
+        private MailerService $mailer,
+        private UserRepositoryInterface $users,
+        private PasswordResetTokenRepository $tokens,
+        private TransactionManager $transactions,
+        ?Config $config = null
+    ) {
         $this->config = $config ?? Config::fromEnv();
     }
 
@@ -91,16 +99,16 @@ class AuthService
 
     public function login(string $correo, string $password): array
     {
-        $user = User::findForLogin($correo);
+        $user = $this->users->findForLogin($correo);
         if (!$user) {
             throw new DomainException('Correo o contraseña incorrectos', 401);
         }
 
-        $ok = $this->verifyPassword($password, (string) $user['contrasena_hash']);
+        $ok = $user->verifyPassword($password);
         // Usuarios de ejemplo del .sql (hash falso): la primera vez entran con 123456
         // y se les guarda un hash real automáticamente. No hace falta ningún script.
-        if (!$ok && strpos((string) $user['contrasena_hash'], '$2y$10$hashEjemplo') === 0 && $password === '123456') {
-            User::updatePasswordHash((int) $user['id_usuario'], $this->hashPassword('123456'));
+        if (!$ok && $user->usesLegacyExampleHash($password)) {
+            $this->users->updatePasswordHash((int) $user->id, $this->hashPassword('123456'));
             $ok = true;
         }
 
@@ -108,7 +116,7 @@ class AuthService
             throw new DomainException('Correo o contraseña incorrectos', 401);
         }
 
-        return $this->setSessionUser($user);
+        return $this->setSessionUser($user->toSessionArray());
     }
 
     public function register(array $data): array
@@ -145,26 +153,21 @@ class AuthService
             throw new ValidationException('Debes aceptar los términos y condiciones para crear tu cuenta');
         }
 
-        $id = User::register([
-            'nombre'          => $nombre,
-            'apellido'        => $apellido,
-            'correo'          => $correo,
-            'contrasena_hash' => $this->hashPassword($password),
-            'telefono'        => $telefono,
-            'direccion'       => $direccion,
-            'pais'            => $pais,
-            'ciudad'          => $ciudad,
-            'barrio'          => $barrio,
-        ]);
+        $newUser = new User(
+            nombre: $nombre,
+            apellido: $apellido,
+            correo: $correo,
+            rol: Role::Cliente,
+            telefono: $telefono ?: null,
+            pais: $pais ?: null,
+            ciudad: $ciudad ?: null,
+            barrio: $barrio ?: null,
+            direccion: $direccion ?: null
+        );
 
-        // El rol siempre es CLIENTE (lo fija el procedimiento, nunca el formulario)
-        return $this->setSessionUser([
-            'id_usuario' => $id,
-            'nombre'     => $nombre,
-            'apellido'   => $apellido,
-            'correo'     => $correo,
-            'rol'        => Role::Cliente->value,
-        ]);
+        $created = $this->users->register($newUser, $this->hashPassword($password));
+
+        return $this->setSessionUser($created->toSessionArray());
     }
 
     public function requestRecovery(string $correo): void
@@ -173,18 +176,18 @@ class AuthService
             throw new ValidationException('Correo no válido');
         }
 
-        $cuenta = User::findActiveByEmail($correo);
+        $cuenta = $this->users->findActiveByEmail($correo);
         if ($cuenta && !$this->config->mailEnabled) {
             error_log('[solicitar_recuperacion] MAIL_ENABLED está desactivado; no se pudo enviar el enlace.');
         } elseif ($cuenta && !class_exists(\PHPMailer\PHPMailer\PHPMailer::class)) {
             error_log('[solicitar_recuperacion] PHPMailer no está instalado; ejecuta composer install.');
         } elseif ($cuenta) {
-            $userId = (int) $cuenta['id_usuario'];
-            User::pruneRecoveryTokens($userId);
+            $userId = (int) $cuenta->id;
+            $this->tokens->pruneRecoveryTokens($userId);
 
-            if (User::countRecentRecoveryTokens($userId) < 3) {
+            if ($this->tokens->countRecentRecoveryTokens($userId) < 3) {
                 $generated = $this->generateToken();
-                User::createRecoveryToken($userId, $generated['hash']);
+                $this->tokens->createRecoveryToken($userId, $generated['hash']);
 
                 $urlBase = $this->config->appUrl;
                 if ($urlBase === '') {
@@ -197,8 +200,8 @@ class AuthService
                 }
 
                 $url = $urlBase . '/recuperar_contrasena.php?token=' . rawurlencode($generated['token']);
-                if (!$this->mailer->sendPasswordRecovery($correo, (string) $cuenta['nombre'], $url)) {
-                    User::markRecoveryTokenUsedByHash($generated['hash']);
+                if (!$this->mailer->sendPasswordRecovery($correo, $cuenta->nombre, $url)) {
+                    $this->tokens->markRecoveryTokenUsedByHash($generated['hash']);
                 }
             }
         }
@@ -214,14 +217,13 @@ class AuthService
         }
 
         $hash = $this->hashToken($token);
-        User::transaction(function () use ($hash, $newPassword) {
-            $registro = User::findValidRecoveryTokenForUpdate($hash);
+        $this->transactions->transaction(function () use ($hash, $newPassword): void {
+            $registro = $this->tokens->findValidRecoveryTokenForUpdate($hash);
             if (!$registro) {
                 throw new ValidationException('El enlace de recuperación no es válido o ya venció');
             }
-            $userId = (int) $registro['id_usuario'];
-            User::updatePasswordHash($userId, $this->hashPassword($newPassword));
-            User::markAllUserRecoveryTokensUsed($userId);
+            $this->users->updatePasswordHash($registro->userId, $this->hashPassword($newPassword));
+            $this->tokens->markAllUserRecoveryTokensUsed($registro->userId);
         });
     }
 
@@ -234,15 +236,15 @@ class AuthService
             throw new DomainException('El servicio de correo no está configurado. Contacta al administrador.', 503);
         }
 
-        $cuenta = User::findActiveByEmail($correo);
+        $cuenta = $this->users->findActiveByEmail($correo);
         if ($cuenta) {
-            $userId = (int) $cuenta['id_usuario'];
+            $userId = (int) $cuenta->id;
             $generated = $this->generateToken();
-            User::replacePasswordResetToken($userId, $generated['hash']);
+            $this->tokens->replacePasswordResetToken($userId, $generated['hash']);
 
             $url = $this->config->appUrl . '/reset-password.php?token=' . rawurlencode($generated['token']);
-            if (!$this->mailer->sendPasswordReset($correo, (string) $cuenta['nombre'], $url)) {
-                User::deletePasswordResetTokenByHash($generated['hash']);
+            if (!$this->mailer->sendPasswordReset($correo, $cuenta->nombre, $url)) {
+                $this->tokens->deletePasswordResetTokenByHash($generated['hash']);
             }
         }
     }
@@ -260,14 +262,13 @@ class AuthService
         }
 
         $tokenHash = $this->hashToken($token);
-        User::transaction(function () use ($tokenHash, $password) {
-            $fila = User::findValidPasswordResetTokenForUpdate($tokenHash);
+        $this->transactions->transaction(function () use ($tokenHash, $password): void {
+            $fila = $this->tokens->findValidPasswordResetTokenForUpdate($tokenHash);
             if (!$fila) {
                 throw new ValidationException('El enlace no es válido o ya venció.');
             }
-            $uid = (int) $fila['id_usuario'];
-            User::updatePasswordHash($uid, $this->hashPassword($password), true);
-            User::deletePasswordResetTokensByUser($uid);
+            $this->users->updatePasswordHash($fila->userId, $this->hashPassword($password), true);
+            $this->tokens->deletePasswordResetTokensByUser($fila->userId);
         });
     }
 }
