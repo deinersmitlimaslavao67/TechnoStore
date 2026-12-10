@@ -7,68 +7,11 @@ namespace App\Repository\Pdo;
 use App\Domain\Entity\PasswordResetToken;
 
 /**
- * Repositorio PDO para tokens de recuperación y restablecimiento de contraseña.
+ * Repositorio PDO unificado para tokens de restablecimiento de contraseña (tabla restablecimiento_contrasena).
  */
 class PasswordResetTokenRepository extends BaseRepository
 {
-    /* ---------- Tokens de recuperación (token_recuperacion) ---------- */
-
-    public function pruneRecoveryTokens(int $userId): void
-    {
-        $this->execute(
-            'DELETE FROM token_recuperacion
-             WHERE id_usuario = ? AND (expira_en <= NOW() OR (usado_en IS NOT NULL AND usado_en < DATE_SUB(NOW(), INTERVAL 1 DAY)))',
-            [$userId]
-        );
-    }
-
-    public function countRecentRecoveryTokens(int $userId): int
-    {
-        $row = $this->fetchOne(
-            'SELECT COUNT(*) AS total FROM token_recuperacion
-             WHERE id_usuario = ? AND creado_en >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)',
-            [$userId]
-        );
-        return (int) ($row['total'] ?? 0);
-    }
-
-    public function createRecoveryToken(int $userId, string $tokenHash): void
-    {
-        $this->execute(
-            'UPDATE token_recuperacion SET usado_en = NOW() WHERE id_usuario = ? AND usado_en IS NULL',
-            [$userId]
-        );
-        $this->execute(
-            'INSERT INTO token_recuperacion (token_hash, id_usuario, expira_en) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 60 MINUTE))',
-            [$tokenHash, $userId]
-        );
-    }
-
-    public function markRecoveryTokenUsedByHash(string $tokenHash): void
-    {
-        $this->execute('UPDATE token_recuperacion SET usado_en = NOW() WHERE token_hash = ?', [$tokenHash]);
-    }
-
-    public function findValidRecoveryTokenForUpdate(string $tokenHash): ?PasswordResetToken
-    {
-        $row = $this->fetchOne(
-            'SELECT t.id_usuario FROM token_recuperacion t
-             JOIN usuario u ON u.id_usuario = t.id_usuario AND u.activo = TRUE
-             WHERE t.token_hash = ? AND t.usado_en IS NULL AND t.expira_en > NOW() FOR UPDATE',
-            [$tokenHash]
-        );
-
-        return $row ? new PasswordResetToken((int) $row['id_usuario'], $tokenHash) : null;
-    }
-
-    public function markAllUserRecoveryTokensUsed(int $userId): void
-    {
-        $this->execute('UPDATE token_recuperacion SET usado_en = NOW() WHERE id_usuario = ? AND usado_en IS NULL', [$userId]);
-    }
-
-    /* ---------- Tokens de restablecimiento (restablecimiento_contrasena) ---------- */
-
-    public function replacePasswordResetToken(int $userId, string $tokenHash): void
+    public function replaceToken(int $userId, string $tokenHash): void
     {
         $this->execute('DELETE FROM restablecimiento_contrasena WHERE id_usuario = ?', [$userId]);
         $this->execute(
@@ -77,12 +20,12 @@ class PasswordResetTokenRepository extends BaseRepository
         );
     }
 
-    public function deletePasswordResetTokenByHash(string $tokenHash): void
+    public function deleteByHash(string $tokenHash): void
     {
         $this->execute('DELETE FROM restablecimiento_contrasena WHERE token_hash = ?', [$tokenHash]);
     }
 
-    public function findValidPasswordResetTokenForUpdate(string $tokenHash): ?PasswordResetToken
+    public function findValidForUpdate(string $tokenHash): ?PasswordResetToken
     {
         $row = $this->fetchOne(
             'SELECT r.id_usuario FROM restablecimiento_contrasena r
@@ -94,7 +37,7 @@ class PasswordResetTokenRepository extends BaseRepository
         return $row ? new PasswordResetToken((int) $row['id_usuario'], $tokenHash) : null;
     }
 
-    public function deletePasswordResetTokensByUser(int $userId): void
+    public function deleteByUser(int $userId): void
     {
         $this->execute('DELETE FROM restablecimiento_contrasena WHERE id_usuario = ?', [$userId]);
     }

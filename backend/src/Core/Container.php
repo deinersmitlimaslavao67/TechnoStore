@@ -48,11 +48,17 @@ use App\Services\FeedbackService;
 use App\Services\GeoProviderInterface;
 use App\Services\ImageStorageInterface;
 use App\Services\LocalImageStorage;
+use App\Services\MailerInterface;
 use App\Services\MailerService;
 use App\Services\NominatimGeoProvider;
 use App\Services\OrderService;
+use App\Services\PasswordHasherInterface;
+use App\Services\PasswordResetService;
+use App\Services\PhpPasswordHasher;
+use App\Services\ProfileService;
 use App\Services\ReportService;
 use App\Services\ResourcesService;
+use App\Services\UserAdminService;
 use App\Services\WalletService;
 use App\Services\XlsxExporter;
 use PDO;
@@ -109,6 +115,8 @@ final class Container
 
         $container->set(Config::class, static fn(): Config => $config ?? Config::fromEnv());
         $container->set(Request::class, static fn(): Request => Request::current(), false);
+        $container->set(SessionInterface::class, static fn(): SessionInterface => new NativeSession());
+        $container->set(PasswordHasherInterface::class, static fn(): PasswordHasherInterface => new PhpPasswordHasher());
         $container->set(ExceptionHandler::class, static fn(): ExceptionHandler => new ExceptionHandler());
         $container->set(Router::class, static fn(): Router => new Router(), false);
         $container->set(Database::class, static fn(self $c): Database => new Database($c->get(Config::class)));
@@ -130,12 +138,29 @@ final class Container
 
         // Servicios
         $container->set(MailerService::class, static fn(self $c): MailerService => new MailerService($c->get(PDO::class), $c->get(Config::class)));
+        $container->set(MailerInterface::class, static fn(self $c): MailerInterface => $c->get(MailerService::class));
         $container->set(AuthService::class, static fn(self $c): AuthService => new AuthService(
-            $c->get(MailerService::class),
+            $c->get(UserRepositoryInterface::class),
+            $c->get(PasswordHasherInterface::class),
+            $c->get(SessionInterface::class),
+            $c->get(MailerInterface::class)
+        ));
+        $container->set(PasswordResetService::class, static fn(self $c): PasswordResetService => new PasswordResetService(
             $c->get(UserRepositoryInterface::class),
             $c->get(PasswordResetTokenRepository::class),
+            $c->get(PasswordHasherInterface::class),
+            $c->get(MailerInterface::class),
             $c->get(TransactionManager::class),
             $c->get(Config::class)
+        ));
+        $container->set(ProfileService::class, static fn(self $c): ProfileService => new ProfileService(
+            $c->get(UserRepositoryInterface::class),
+            $c->get(PasswordHasherInterface::class),
+            $c->get(SessionInterface::class)
+        ));
+        $container->set(UserAdminService::class, static fn(self $c): UserAdminService => new UserAdminService(
+            $c->get(UserRepositoryInterface::class),
+            $c->get(SessionInterface::class)
         ));
         $container->set(WalletService::class, static fn(self $c): WalletService => new WalletService($c->get(WalletRepositoryInterface::class), $c->get(TransactionManager::class)));
         $container->set(OrderService::class, static fn(self $c): OrderService => new OrderService(
@@ -168,9 +193,9 @@ final class Container
         ));
 
         // Controladores
-        $container->set(AuthController::class, static fn(self $c): AuthController => new AuthController($c->get(AuthService::class)));
-        $container->set(ProfileController::class, static fn(self $c): ProfileController => new ProfileController($c->get(AuthService::class), $c->get(UserRepositoryInterface::class)));
-        $container->set(UserAdminController::class, static fn(self $c): UserAdminController => new UserAdminController($c->get(AuthService::class), $c->get(ProfileController::class), $c->get(UserRepositoryInterface::class)));
+        $container->set(AuthController::class, static fn(self $c): AuthController => new AuthController($c->get(AuthService::class), $c->get(PasswordResetService::class)));
+        $container->set(ProfileController::class, static fn(self $c): ProfileController => new ProfileController($c->get(AuthService::class), $c->get(ProfileService::class)));
+        $container->set(UserAdminController::class, static fn(self $c): UserAdminController => new UserAdminController($c->get(AuthService::class), $c->get(UserAdminService::class)));
         $container->set(CatalogController::class, static fn(self $c): CatalogController => new CatalogController($c->get(ProductRepositoryInterface::class), $c->get(CategoryRepositoryInterface::class)));
         $container->set(ProductAdminController::class, static fn(self $c): ProductAdminController => new ProductAdminController($c->get(ProductRepositoryInterface::class), $c->get(AuthService::class)));
         $container->set(CategoryAdminController::class, static fn(self $c): CategoryAdminController => new CategoryAdminController($c->get(CategoryRepositoryInterface::class), $c->get(AuthService::class)));
