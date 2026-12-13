@@ -6,8 +6,8 @@ WORKDIR /app
 COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
 
-# Etapa 2: Imagen final de ejecución (PHP 8.3 + Apache)
-FROM php:8.3-apache
+# Etapa 2: Imagen final de ejecución (PHP 8.1 + Apache)
+FROM php:8.1-apache
 WORKDIR /var/www/html
 
 # Instalamos el driver PDO para MySQL (requerido por config.php) y activamos mod_rewrite

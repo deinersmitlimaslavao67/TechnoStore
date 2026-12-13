@@ -1,10 +1,10 @@
 
 <p align="center">
-  <img src="banner/banner.png" alt="TechnoStore Banner" width="100%">
+  <img src="frontend/assets/img/banner/banner.png" alt="TechnoStore Banner" width="100%">
 </p>
 
 <p align="center">
-  <img src="logo/logo.png" alt="TechnoStore Logo" width="120">
+  <img src="frontend/assets/img/logo/logo.png" alt="TechnoStore Logo" width="120">
 </p>
 
 # TechnoStore 🚀
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/PHP-7.4%20%2F%208.x-777BB4?style=flat-square&logo=php&logoColor=white" alt="PHP Version">
+  <img src="https://img.shields.io/badge/PHP-8.1-777BB4?style=flat-square&logo=php&logoColor=white" alt="PHP Version">
   <img src="https://img.shields.io/badge/Database-MySQL-4479A1?style=flat-square&logo=mysql&logoColor=white" alt="MySQL">
   <img src="https://img.shields.io/badge/Dependencies-Composer-885630?style=flat-square&logo=composer&logoColor=white" alt="Composer">
   <img src="https://img.shields.io/badge/Status-Activo-success?style=flat-square" alt="Status">
@@ -30,13 +30,24 @@
 
 ## 📂 Estructura del Repositorio
 
-El proyecto se organiza en tres carpetas principales. Los puntos de entrada `index.php` y `reset-password.php` se mantienen en la raíz para conservar las URL actuales de XAMPP.
+El proyecto mantiene una raíz limpia con únicamente `index.php` como punto de entrada público (junto a los manifiestos estándar de Composer/npm y `README.md`).
 
-* **`backend/`**: Endpoints PHP, servicios, configuración y scripts SQL.
-* **`fronted/`**: Interfaz web, hojas de estilo, JavaScript y recursos de frontend.
-* **`docs/`**: Anexos, evaluaciones, documentos de calidad y video del proyecto. El SRS está en `docs/Anexos/SRS/` y el modelo entidad-relación en `docs/Anexos/MER/`.
-* **`logo/`** y **`banner/`**: Recursos públicos existentes que se mantienen en sus rutas para conservar las URL de imágenes ya guardadas en la base de datos.
+* **`backend/`**: API REST en arquitectura POO (`backend/src/`), endpoints delgados (`api.php`, `routes.php`, `reporte.php`, `feedback.php`, `resources.php`, `health.php`), configuración y migraciones SQL (`backend/database/migrations/`).
+* **`frontend/`**: Interfaz web (`index.html`, `reset-password.php`), features y recursos estáticos en `frontend/assets/` (`css/`, `js/`, `img/logo/`, `img/banner/`).
+* **`bin/`**: Scripts CLI de mantenimiento (incluyendo el ejecutor de migraciones `bin/migrate.php`).
+* **`tests/`**: Pruebas automatizadas de backend (`tests/backend/`, `tests/phpunit/`) y frontend (`tests/frontend/`).
+* **`tools/`**: Configuraciones de calidad y análisis estático (`phpunit.xml`, `phpstan.neon`, `phpstan-baseline.neon`, `eslint.config.js`).
+* **`docs/`**: Anexos, evaluaciones, documentos de calidad, ADR y video del proyecto. El SRS está en `docs/Anexos/SRS/` y el modelo entidad-relación en `docs/Anexos/MER/`.
 * **`vendor/`**: Dependencias externas gestionadas mediante Composer (incluyendo PHPMailer).
+
+### Arquitectura en Capas POO (`backend/src/`, namespace `App\`)
+Consulta el diagrama completo en [docs/arquitectura-capas.md](docs/arquitectura-capas.md):
+* **`Core/` y `Core/Middleware/`**: `Kernel`, `Config`, `Container`, `Database`, `Request`, `Response`, `ClientContext`, `Router` (resolución DI), `ExceptionHandler`, `SessionInterface`/`NativeSession`, `RateLimiterInterface`/`RateLimiter`/`NullRateLimiter` y middlewares (`MethodGuard`, `CsrfMiddleware`, `AuthMiddleware`, `AdminMiddleware`, `SessionGuard`).
+* **`Controllers/` y `Http/Request/`**: Controladores delgados tipados con `Request`, FormRequests (`ProductRequest`, `CategoryRequest`, `CheckoutRequest`, `ProfileRequest`, `StoreSettingsRequest`) e `ImageUrlValidator`.
+* **`Domain/`**: Enums PHP 8.1 (`Role`, `OrderStatus`, `PaymentMethod`, `TransactionType`), entidades (`User`, `Product`, `Category`, `Order`, `OrderItem`, `Wallet`, `StoreSettings`), value objects (`Email`, `Money`, `Address`), eventos (`OrderStatusChanged`) y excepciones de dominio.
+* **`Services/` y `Services/Contract/`**: Casos de uso puros con inyección de dependencias explícita (sin `PDO`, `Request::current()` ni `Response`) y contratos de servicio.
+* **`Report/`**: Patrón Strategy (`ReportInterface`, `ReportRegistry` y reportes `.xlsx`).
+* **`Repository/` (`Contract/` + `Pdo/`) e `Infrastructure/` (`Mail/`, `Export/`, `Storage/`, `Geo/`, `Security/`)**: Implementaciones desacopladas detrás de interfaces.
 
 ---
 
@@ -44,7 +55,7 @@ El proyecto se organiza en tres carpetas principales. Los puntos de entrada `ind
 
 Antes de iniciar, asegúrate de contar con lo siguiente:
 
-* Servidor web local (como Apache o Nginx) con **PHP >= 7.4**.
+* Servidor web local (como Apache o Nginx) con **PHP >= 8.1**.
 * **MySQL** o MariaDB.
 * **Composer** instalado para la gestión de dependencias.
 
@@ -59,13 +70,30 @@ Antes de iniciar, asegúrate de contar con lo siguiente:
    composer install
    ```
 
-2. **Crear la base de datos:** inicia Apache y MySQL en XAMPP, abre `http://localhost/phpmyadmin` e importa `backend/database/bdcatalogo.sql`. El script crea la base `catalogo_ecommerce` y las tablas, vistas, procedimientos y datos de ejemplo.
+2. **Crear la base de datos y ejecutar migraciones:** inicia Apache y MySQL en XAMPP, abre `http://localhost/phpmyadmin` e importa `backend/database/bdcatalogo.sql`. Luego ejecuta las migraciones versionadas:
+   ```bash
+   php bin/migrate.php
+   ```
+   *(Si usas usuarios de ejemplo en desarrollo local, actualiza sus contraseñas con `php backend/database/dev_seed_passwords.php` si está presente o regístrate desde la tienda).*
 
-3. **Configurar la conexión:** por defecto se usan `127.0.0.1:3306`, la base `catalogo_ecommerce`, el usuario `root` y contraseña vacía (valores estándar de XAMPP). Si tu MySQL usa otros valores, configura en el entorno de Apache `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASS`. La contraseña no debe guardarse en Git.
+3. **Opción alternativa con Docker Compose:**
+   ```bash
+   docker compose up -d --build
+   docker compose exec backend php bin/migrate.php
+   ```
 
-4. **Abrir la tienda:** visita `http://localhost/TechnoStore/`. Si la conexión falla, revisa el log de errores de PHP/Apache y confirma que MySQL está iniciado, que importaste el esquema y que las credenciales corresponden.
+4. **Configurar variables de entorno:** revisa [`.env.example`](.env.example). Por defecto se usan `127.0.0.1:3306`, la base `catalogo_ecommerce`, el usuario `root` y contraseña vacía (valores estándar de XAMPP). Si tu instalación usa otros valores o deseas activar correo SMTP, defínelos con `SetEnv` en `.htaccess` (ignorado en Git) o en el entorno del servidor.
 
-El envío de correo está desactivado por defecto y no es necesario para usar la tienda. Para activarlo, configura `MAIL_ENABLED=true`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASS` y `MAIL_FROM` en el entorno de Apache; luego instala las dependencias con Composer.
+5. **Abrir la tienda:** visita `http://localhost/TechnoStore/` (o `http://localhost:8080/` con Docker).
+
+## 🧪 Pruebas, Calidad y Flujo de Ramas
+
+* **Pruebas backend unificadas (PHPUnit):** `composer test` (`vendor/bin/phpunit -c tools/phpunit.xml`)
+* **Análisis estático (PHPStan nivel 7):** `composer stan` (`vendor/bin/phpstan analyse -c tools/phpstan.neon --no-progress`)
+* **Sintaxis PHP:** `composer lint`
+* **Lint y pruebas frontend:** `npm ci && npm run lint && npm test`
+* **CI (GitHub Actions):** cada Push o Pull Request hacia `dev` o `main` ejecuta `.github/workflows/ci.yml` (`composer validate`, `php -l`, PHPUnit con reporte JUnit, PHPStan nivel 7, `composer audit`, ESLint, Vitest y `npm audit --omit=dev`).
+* **Convención de ramas:** todo desarrollo parte de `dev` actualizado y se integra mediante Pull Request hacia `dev` usando `.github/PULL_REQUEST_TEMPLATE.md`; únicamente el líder técnico integra `dev → main`.
 
 ## 📎 Recursos y anexos
 

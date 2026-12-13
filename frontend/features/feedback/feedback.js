@@ -76,17 +76,38 @@
     if (event.key === 'Escape' && modal.classList.contains('on')) closeModal();
   });
 
+  async function ensureCsrfToken() {
+    if (window.__TECHNOSTORE_CSRF__) return window.__TECHNOSTORE_CSRF__;
+    try {
+      const res = await fetch('backend/endpoints/api.php?action=csrf_token', {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' }
+      });
+      const payload = await res.json();
+      if (payload && payload.csrf_token) {
+        window.__TECHNOSTORE_CSRF__ = payload.csrf_token;
+      }
+    } catch {
+      // Ignorar
+    }
+    return window.__TECHNOSTORE_CSRF__ || '';
+  }
+
   async function request(action, data = null) {
-    const options = data === null ? {
-      credentials: 'same-origin'
-    } : {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(data)
-    };
+    let options;
+    if (data === null) {
+      options = { credentials: 'same-origin' };
+    } else {
+      const csrf = await ensureCsrfToken();
+      const headers = { 'Content-Type': 'application/json' };
+      if (csrf) headers['X-CSRF-Token'] = csrf;
+      options = {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers,
+        body: JSON.stringify(data)
+      };
+    }
     const response = await fetch(`${endpoint}?action=${encodeURIComponent(action)}`, options);
     const result = await response.json();
     if (!response.ok || !result.success) throw new Error(result.error || 'No se pudo completar la solicitud.');

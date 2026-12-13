@@ -17,8 +17,8 @@ node_modules/
 # Frontend, documentación y archivos ajenos al backend
 fronted/
 docs/
-logo/
-banner/
+frontend/assets/img/logo/
+frontend/assets/img/banner/
 *.mp4
 *.pdf
 *.docx

@@ -1,243 +1,330 @@
-            /* ---------- TechnoStore: carrito lateral, búsqueda del header y modales ---------- */
-            const openDrawer = () => {
-              $('#drawer').classList.add('on');
-              $('#drawer').setAttribute('aria-hidden', 'false');
-              $('#scrim').hidden = false;
-            };
-            const closeDrawer = () => {
-              $('#drawer').classList.remove('on');
-              $('#drawer').setAttribute('aria-hidden', 'true');
-              $('#scrim').hidden = true;
-            };
-            $('#navCart').onclick = openDrawer;
-            $('#dClose').onclick = $('#scrim').onclick = closeDrawer;
-            document.addEventListener('keydown', e => {
-              if (e.key === 'Escape') closeDrawer();
-            });
+import {
+  $,
+  $$,
+  bindImageFallbacks,
+  bindModalDismiss,
+  closeModal,
+  openModal,
+  setupAddressAutocomplete,
+  sleep
+} from './core/dom.js';
+import { ApiClient, LoadingOverlay, ToastManager } from './core/api-client.js';
+import {
+  AdminService,
+  AuthService,
+  CartService,
+  CatalogService,
+  OrderService,
+  ProfileService,
+  WalletService
+} from './services/api-services.js';
+import { CartStore } from './stores/cart-store.js';
+import { SessionStore } from './stores/session-store.js';
+import { AuthManager, WalletManager } from './views/session-wallet-views.js';
+import { CatalogView } from './views/catalog-view.js';
+import { DrawerUI } from './views/drawer-ui.js';
+import { CartManager } from './views/cart-manager.js';
+import { OrdersView } from './views/orders-view.js';
+import { AdminPanel } from './views/admin-panel.js';
+import {
+  ConfirmDeleteModal,
+  ImageUploader,
+  ProductDetailModal,
+  ProfileManager,
+  ReportDownloader
+} from './views/profile-shared.js';
 
-            function paintDrawer() {
-              const body = $('#dBody'),
-                foot = $('#dFoot');
-              if (!user) {
-                body.innerHTML = '<div class="empty">Inicia sesión para guardar productos en tu carrito.</div>';
-                foot.innerHTML = '<button class="btn full" id="dLogin">Iniciar sesión</button>';
-                $('#dLogin').onclick = () => {
-                  closeDrawer();
-                  openAuth();
-                };
-                return;
-              }
-              if (!cart.length) {
-                body.innerHTML = '<div class="empty">Tu carrito está vacío.</div>';
-                foot.innerHTML = '';
-                return;
-              }
-              const total = cart.reduce((s, i) => s + +i.subtotal, 0),
-                units = cart.reduce((s, i) => s + +i.cantidad, 0);
-              body.innerHTML = cart.map(i => `<div class="di">
-    <img src="${esc(imageSrc(i))}" alt="${esc(i.nombre)}" width="64" height="52" decoding="async" ${dat(i)}>
-    <div><strong>${esc(i.nombre)}</strong><span>${money(i.precio)} c/u</span>
-      <div class="qty" style="width:max-content"><button aria-label="Quitar una unidad" onclick="setQty(${+i.id_producto},${+i.cantidad - 1})">−</button><span>${+i.cantidad}</span><button aria-label="Agregar una unidad" onclick="setQty(${+i.id_producto},${+i.cantidad + 1})" ${+i.cantidad >= +i.stock ? 'disabled title="Stock máximo alcanzado"' : ''}>+</button></div></div>
-    <b>${money(i.subtotal)}</b></div>`).join('');
-              foot.innerHTML = `<div class="line tot"><span>Total (${units})</span><span>${money(total)}</span></div><button class="btn ok full" id="dGo">Ir a pagar</button>`;
-              $('#dGo').onclick = () => {
-                closeDrawer();
-                show('cart');
-              };
-            }
+export function bootstrapApp() {
+  const loader = new LoadingOverlay();
+  const toast = new ToastManager();
+  const apiClient = new ApiClient({
+    loader,
+    silentActions: ['tienda', 'obtener_categorias', 'obtener_destacados', 'listar_ciudades']
+  });
 
-            function notice(title, html, btns = [
-              ['Entendido', 'ok', () => close('mInfo')]
-            ]) {
-              $('#infTitle').textContent = title;
-              $('#infBody').innerHTML = html;
-              const box = $('#infBtns');
-              box.innerHTML = '';
-              btns.forEach(([t, c, f]) => {
-                const b = document.createElement('button');
-                b.className = 'btn ' + c;
-                b.textContent = t;
-                b.onclick = f;
-                box.append(b);
-              });
-              open('mInfo');
-            }
+  const catalogService = new CatalogService(apiClient);
+  const cartService = new CartService(apiClient);
+  const orderService = new OrderService(apiClient);
+  const walletService = new WalletService(apiClient);
+  const authService = new AuthService(apiClient);
+  const profileService = new ProfileService(apiClient);
+  const adminService = new AdminService(apiClient);
 
-            function confirmAdd(id) {
-              const it = cart.find(i => +i.id_producto === id);
-              if (!it) return;
-              const total = cart.reduce((s, i) => s + +i.subtotal, 0);
-              notice('Añadido al carrito', `<div class="addok"><img src="${esc(imageSrc(it))}" alt="" ${dat(it)}><div><strong>${esc(it.nombre)}</strong><span>${+it.cantidad} en tu carrito · Total ${money(total)}</span></div></div>`,
-                [
-                  ['Seguir comprando', 'ghost', () => close('mInfo')],
-                  ['Ver carrito', 'ok', () => {
-                    close('mInfo');
-                    openDrawer();
-                  }]
-                ]);
-            }
+  const sessionStore = new SessionStore();
+  const cartStore = new CartStore();
 
-            $('#hSearchForm').onsubmit = e => {
-              e.preventDefault();
-              const q = $('#hSearch').value.trim();
-              show('catalog');
-              $('#searchInput').value = q;
-              loadList(q ? 'buscar_productos' : 'listar_catalogo', q ? {
-                q
-              } : {});
-              $('#v-catalog').scrollIntoView({
-                behavior: 'smooth'
-              });
-            };
+  bindModalDismiss();
+  bindImageFallbacks();
+  setupAddressAutocomplete('r', apiClient);
+  setupAddressAutocomplete('mp', apiClient);
+  setupAddressAutocomplete('u', apiClient);
 
-            /* ---------- Animaciones ---------- */
-            const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-            let lastAddBtn = null,
-              flyDone = false,
-              lastUnits = 0;
-            document.addEventListener('click', e => {
-              lastAddBtn = e.target.closest('button');
-            }, true);
+  let cartManager;
+  let ordersView;
+  let adminPanel;
+  let profileManager;
+  let walletManager;
 
-            function flyToCart() {
-              flyDone = false;
-              const img = lastAddBtn && lastAddBtn.closest('.card') && lastAddBtn.closest('.card').querySelector('.ph img');
-              if (!img || reduceMotion()) return;
-              const a = img.getBoundingClientRect(),
-                t = $('#navCart').getBoundingClientRect();
-              const c = img.cloneNode();
-              Object.assign(c.style, {
-                position: 'fixed',
-                left: a.left + 'px',
-                top: a.top + 'px',
-                width: a.width + 'px',
-                height: a.height + 'px',
-                objectFit: 'cover',
-                borderRadius: '14px',
-                zIndex: 300,
-                pointerEvents: 'none',
-                margin: 0
-              });
-              document.body.append(c);
-              flyDone = true;
-              const dx = t.left + t.width / 2 - (a.left + a.width / 2),
-                dy = t.top + t.height / 2 - (a.top + a.height / 2);
-              c.animate([{
-                transform: 'none',
-                opacity: 1
-              }, {
-                transform: `translate(${dx * .6}px,${dy * .5 - 40}px) scale(.45)`,
-                opacity: .95,
-                offset: .55
-              }, {
-                transform: `translate(${dx}px,${dy}px) scale(.05)`,
-                opacity: .2
-              }], {
-                duration: 600,
-                easing: 'cubic-bezier(.45,0,.75,.4)'
-              }).onfinish = () => c.remove();
-            }
-            const _paintDrawer = paintDrawer;
-            paintDrawer = function() { // pulso del contador al sumar unidades
-              _paintDrawer();
-              const n = cart.reduce((s, i) => s + +i.cantidad, 0);
-              if (n > lastUnits)['#cartBadge', '#navCart'].forEach(s => {
-                const el = $(s);
-                el.classList.remove('bump');
-                void el.offsetWidth;
-                el.classList.add('bump');
-              });
-              lastUnits = n;
-            };
+  function show(view) {
+    if (view === 'admin' && !sessionStore.isAdmin()) {
+      return toast.show('Solo los administradores pueden entrar al panel', true);
+    }
+    if ((view === 'cart' || view === 'orders' || view === 'profile') && !sessionStore.isAuthenticated()) {
+      return authManager.open();
+    }
+    const home = $('#home');
+    if (home) home.hidden = view !== 'catalog';
+    window.scrollTo(0, 0);
+    $$('.view').forEach(section => section.classList.toggle('on', section.id === 'v-' + view));
+    $$('nav [data-v]').forEach(btn => btn.classList.toggle('on', btn.dataset.v === view));
 
-            /* ---------- Términos y condiciones ---------- */
-            document.addEventListener('click', e => {
-              if (e.target.closest('[data-terms]')) {
-                e.preventDefault();
-                openTerms();
-              }
-            });
+    const jobs = [sleep(250)];
+    if (view === 'orders') jobs.push(ordersView.loadOrders());
+    if (view === 'profile') {
+      jobs.push(profileManager.loadProfile(), walletManager.refreshSaldo(), walletManager.loadMovs());
+    }
+    if (view === 'cart') jobs.push(cartManager.loadCart());
+    if (view === 'admin') jobs.push(adminPanel.loadAll());
+    loader.track(Promise.all(jobs), 'Cargando…', 0);
+  }
 
-            function openTerms() {
-              const contact = $('#footContact').textContent.trim() || 'el correo de contacto de la tienda';
-              $$('.tcContact').forEach(el => el.textContent = contact);
-              $('#mTerms .mc').scrollTop = 0;
-              $('#tcBar').style.width = '0';
-              open('mTerms');
-            }
-            $('#mTerms .mc').addEventListener('scroll', e => {
-              const m = e.currentTarget;
-              $('#tcBar').style.width = (m.scrollTop / Math.max(1, m.scrollHeight - m.clientHeight) * 100) + '%';
-            });
-            $('#tcAll').onclick = function() {
-              const all = $$('#mTerms details'),
-                openAll = all.some(d => !d.open);
-              all.forEach(d => d.open = openAll);
-              this.textContent = openAll ? 'Contraer todo' : 'Expandir todo';
-            };
-            $('#tcAccept').onclick = () => {
-              termsOk = true;
-              $$('#rTerms,#cTerms').forEach(c => c.checked = true);
-              close('mTerms');
-              toast('Términos y condiciones aceptados');
-            };
+  function openTerms() {
+    const contact = $('#footContact')?.textContent.trim() || 'el correo de contacto de la tienda';
+    $$('.tcContact').forEach(el => { el.textContent = contact; });
+    const modalBody = $('#mTerms .mc');
+    if (modalBody) modalBody.scrollTop = 0;
+    if ($('#tcBar')) $('#tcBar').style.width = '0';
+    openModal('mTerms');
+  }
 
-            /* ---------- Animaciones al hacer scroll ---------- */
-            let lastHeaderScroll = window.scrollY,
-              headerDirection = 0,
-              headerDirectionDistance = 0;
-            document.addEventListener('scroll', () => {
-              const header = $('header'),
-                current = window.scrollY,
-                mobile = matchMedia('(max-width: 860px)').matches,
-                catalogActive = $('#v-catalog').classList.contains('on'),
-                modalOpen = $$('.modal.on').length > 0,
-                delta = current - lastHeaderScroll,
-                direction = Math.sign(delta);
-              header.classList.toggle('stuck', current > 8);
-              if (direction === headerDirection) headerDirectionDistance += Math.abs(delta);
-              else {
-                headerDirection = direction;
-                headerDirectionDistance = Math.abs(delta);
-              }
-              if (!mobile || !catalogActive || modalOpen || current < 40) {
-                header.classList.remove('header-hidden');
-              } else if (headerDirection === 1 && headerDirectionDistance > 8 && current > 100) {
-                header.classList.add('header-hidden');
-              } else if (headerDirection === -1 && headerDirectionDistance > 8) {
-                header.classList.remove('header-hidden');
-              }
-              lastHeaderScroll = current;
-            }, {
-              passive: true
-            });
-            if (!reduceMotion() && 'IntersectionObserver' in window) {
-              const io = new IntersectionObserver(es => es.forEach(en => {
-                if (!en.isIntersecting) return;
-                en.target.classList.add('in');
-                io.unobserve(en.target);
-                en.target.addEventListener('transitionend', () => en.target.style.transitionDelay = '', {
-                  once: true
-                });
-              }), {
-                threshold: .15
-              });
-              $$('.perks-in>div, .sh, .chips, .foot-in').forEach((el, i) => {
-                el.classList.add('reveal');
-                el.style.transitionDelay = (i % 4) * 80 + 'ms';
-                io.observe(el);
-              });
-            }
+  walletManager = new WalletManager({
+    walletService,
+    sessionStore,
+    toast,
+    onBalanceChange: () => {
+      if ($('#cPay')) cartManager.paintPayInfo();
+    },
+    onOpenProfile: () => show('profile')
+  });
 
-            (async () => {
-                Loader.start('Cargando tienda…', 0);
-                try {
-                  await syncSession();
-                  loadStore();
-                  await loadCats();
-                  await loadList('listar_catalogo');
-                } finally {
-                  Loader.stop();
-                }
-                api('obtener_destacados').then(r => heroArt(r.success ? r.data : []));
-              })();
+  const drawerUI = new DrawerUI({
+    cartStore,
+    sessionStore,
+    onOpenAuth: () => authManager.open(),
+    onGoToCart: () => show('cart'),
+    onSearch: q => {
+      show('catalog');
+      if ($('#searchInput')) $('#searchInput').value = q;
+      catalogView.loadList(q ? 'buscar_productos' : 'listar_catalogo', q ? { q } : {});
+      $('#v-catalog')?.scrollIntoView({ behavior: 'smooth' });
+    }
+  });
+
+  const authManager = new AuthManager({
+    authService,
+    sessionStore,
+    loader,
+    toast,
+    onSessionStart: () => {
+      cartManager.refreshCart();
+      walletManager.refreshSaldo();
+    },
+    onSessionClear: () => {
+      cartStore.reset();
+      walletManager.clear();
+    },
+    onOpenTerms: () => openTerms(),
+    onNavigateCatalog: () => show('catalog')
+  });
+
+  const productDetailModal = new ProductDetailModal({
+    catalogService,
+    toast,
+    onAddCart: id => cartManager.addItem(id)
+  });
+
+  const catalogView = new CatalogView({
+    catalogService,
+    toast,
+    onShowProduct: id => productDetailModal.show(id),
+    onAddCart: id => cartManager.addItem(id)
+  });
+
+  const confirmDeleteModal = new ConfirmDeleteModal({
+    cartService,
+    orderService,
+    adminService,
+    toast,
+    handlers: {
+      onAdminOrderCancelled: async () => {
+        await adminPanel.loadOrders();
+        await adminPanel.loadProducts();
+        await catalogView.loadList('listar_catalogo');
+      },
+      onCartCleared: async () => {
+        await cartManager.loadCart();
+      },
+      onUserOrderCancelled: async () => {
+        await ordersView.loadOrders();
+        await catalogView.loadList('listar_catalogo');
+        await walletManager.refreshSaldo();
+      },
+      onEntityDeleted: async tipo => {
+        if (tipo === 'producto') await adminPanel.loadProducts();
+        else if (tipo === 'usuario') await adminPanel.loadUsers();
+        else {
+          await catalogView.loadCats();
+          adminPanel.paintCategories();
+        }
+      }
+    }
+  });
+
+  cartManager = new CartManager({
+    cartService,
+    orderService,
+    cartStore,
+    sessionStore,
+    walletManager,
+    drawerUI,
+    apiClient,
+    toast,
+    onCatalogReload: () => catalogView.loadList('listar_catalogo'),
+    onNavigate: view => show(view),
+    onAskClear: () => confirmDeleteModal.ask('carrito', 0, ''),
+    onOpenAuth: () => authManager.open()
+  });
+
+  drawerUI.setQuantityHandler((productId, quantity) => cartManager.setQuantity(productId, quantity));
+
+  ordersView = new OrdersView({
+    orderService,
+    sessionStore,
+    walletManager,
+    toast,
+    onAskDelete: (tipo, id, nombre) => confirmDeleteModal.ask(tipo, id, nombre)
+  });
+
+  adminPanel = new AdminPanel({
+    adminService,
+    orderService,
+    catalogView,
+    sessionStore,
+    toast,
+    onAskDelete: (tipo, id, nombre) => confirmDeleteModal.ask(tipo, id, nombre)
+  });
+
+  profileManager = new ProfileManager({
+    profileService,
+    sessionStore,
+    cartStore,
+    toast
+  });
+
+  new ImageUploader({ adminService, toast });
+  new ReportDownloader({ adminService, toast });
+
+  $$('nav [data-v]').forEach(btn => {
+    btn.addEventListener('click', () => show(btn.dataset.v));
+  });
+
+  $$('.tabs [data-t]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      $$('#v-admin .tabs button').forEach(x => x.classList.toggle('on', x === btn));
+      $$('.panel').forEach(panel => panel.classList.toggle('on', panel.id === 't-' + btn.dataset.t));
+    });
+  });
+
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-terms]')) {
+      e.preventDefault();
+      openTerms();
+    }
+  });
+
+  $('#mTerms .mc')?.addEventListener('scroll', e => {
+    const m = e.currentTarget;
+    if ($('#tcBar')) {
+      $('#tcBar').style.width = (m.scrollTop / Math.max(1, m.scrollHeight - m.clientHeight) * 100) + '%';
+    }
+  });
+
+  $('#tcAll')?.addEventListener('click', function () {
+    const all = $$('#mTerms details');
+    const openAll = all.some(d => !d.open);
+    all.forEach(d => { d.open = openAll; });
+    this.textContent = openAll ? 'Contraer todo' : 'Expandir todo';
+  });
+
+  $('#tcAccept')?.addEventListener('click', () => {
+    cartStore.setTermsAccepted(true);
+    $$('#rTerms,#cTerms').forEach(c => { c.checked = true; });
+    closeModal('mTerms');
+    toast.show('Términos y condiciones aceptados');
+  });
+
+  initScrollEffects();
+
+  (async () => {
+    loader.start('Cargando tienda…', 0);
+    try {
+      await authManager.syncSession();
+      catalogView.loadStore();
+      await catalogView.loadCats();
+      await catalogView.loadList('listar_catalogo');
+    } finally {
+      loader.stop();
+    }
+    catalogService.getFeatured().then(r => catalogView.renderHeroArt(r.success ? r.data : []));
+  })();
+}
+
+function initScrollEffects() {
+  let lastHeaderScroll = window.scrollY;
+  let headerDirection = 0;
+  let headerDirectionDistance = 0;
+
+  document.addEventListener('scroll', () => {
+    const header = $('header');
+    if (!header) return;
+    const current = window.scrollY;
+    const mobile = matchMedia('(max-width: 860px)').matches;
+    const catalogActive = $('#v-catalog')?.classList.contains('on');
+    const modalOpen = $$('.modal.on').length > 0;
+    const delta = current - lastHeaderScroll;
+    const direction = Math.sign(delta);
+    header.classList.toggle('stuck', current > 8);
+    if (direction === headerDirection) headerDirectionDistance += Math.abs(delta);
+    else {
+      headerDirection = direction;
+      headerDirectionDistance = Math.abs(delta);
+    }
+    if (!mobile || !catalogActive || modalOpen || current < 40) {
+      header.classList.remove('header-hidden');
+    } else if (headerDirection === 1 && headerDirectionDistance > 8 && current > 100) {
+      header.classList.add('header-hidden');
+    } else if (headerDirection === -1 && headerDirectionDistance > 8) {
+      header.classList.remove('header-hidden');
+    }
+    lastHeaderScroll = current;
+  }, { passive: true });
+
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && typeof IntersectionObserver === 'function') {
+    const io = new IntersectionObserver(entries => entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add('in');
+      io.unobserve(entry.target);
+      entry.target.addEventListener('transitionend', () => {
+        entry.target.style.transitionDelay = '';
+      }, { once: true });
+    }), { threshold: 0.15 });
+
+    $$('.perks-in>div, .sh, .chips, .foot-in').forEach((el, i) => {
+      el.classList.add('reveal');
+      el.style.transitionDelay = (i % 4) * 80 + 'ms';
+      io.observe(el);
+    });
+  }
+}
+
+bootstrapApp();
